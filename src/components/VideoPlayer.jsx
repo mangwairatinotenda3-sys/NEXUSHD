@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import {
   Check,
@@ -19,6 +20,7 @@ import {
 import { alternatesFor, formatClock } from '../services/archive.js';
 import { fetchSubtitleVtt, toVtt } from '../services/subtitles.js';
 import {
+  followPhone,
   isLandscape,
   lockLandscape,
   lockPortrait,
@@ -197,10 +199,11 @@ export default function VideoPlayer({
     };
   }, []);
 
-  // Like a movie app: the Android app opens a film in landscape and gives the
-  // screen back to the phone when it closes
+  // The screen does not turn by itself when a film opens. It follows how you hold
+  // the phone (if auto-rotate is on) or the Rotate button, and goes back to the
+  // app's own orientation when the player closes
   useEffect(() => {
-    if (Capacitor.isNativePlatform()) lockLandscape();
+    if (Capacitor.isNativePlatform()) followPhone();
     return () => {
       releaseOrientation();
     };
@@ -283,6 +286,7 @@ export default function VideoPlayer({
     const timer = setTimeout(() => setVisible(false), HIDE_AFTER);
     return () => clearTimeout(timer);
   }, [visible, playing, menu, scrub, activity]);
+
   // load the chosen subtitles as a WebVTT file the video can show
   useEffect(() => {
     const track = subsRef.current.find((s) => `${s.label}|${s.url || ''}` === selectedKey);
@@ -557,7 +561,7 @@ export default function VideoPlayer({
   const bufferedPercent = duration ? Math.min(100, (buffered / duration) * 100) : 0;
   const uiHidden = !visible || locked;
 
-  return (
+  const node = (
     <div
       className={`player pl ${uiHidden ? 'pl-ui-off' : ''} ${locked ? 'pl-locked' : ''} ${inPip ? 'pl-pip' : ''}`}
     >
@@ -842,4 +846,8 @@ export default function VideoPlayer({
       )}
     </div>
   );
+
+  // drawn on the app shell, not inside the page, so it always covers the whole screen
+  const shell = typeof document !== 'undefined' ? document.querySelector('.app-shell') : null;
+  return shell ? createPortal(node, shell) : node;
       }
