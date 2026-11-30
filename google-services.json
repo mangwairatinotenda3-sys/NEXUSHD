@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "312001279343",
+    "project_id": "schoolink-e55a4",
+    "storage_bucket": "schoolink-e55a4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:312001279343:android:1b5095bd5da33bddf8e49a",
+        "android_client_info": {
+          "package_name": "com.nexushd.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC3WskRHftrL2xkSIHynBUGhSLcf7Az01U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:312001279343:android:911cdb671e196100f8e49a",
+        "android_client_info": {
+          "package_name": "com.schoolink.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC3WskRHftrL2xkSIHynBUGhSLcf7Az01U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
