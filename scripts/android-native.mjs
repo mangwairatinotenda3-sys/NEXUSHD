@@ -2,8 +2,9 @@
    has made the Android project:
    - picture-in-picture: a tiny plugin ("Pip") and a MainActivity that opens the
      small video window when the person leaves the app while a film plays
-   - the app opens in portrait on phones (the player turns to landscape by itself)
-   - shared links (nexushd://movie/123) open the app on that title
+   - background downloads: a small foreground service ("DownloadService") with a
+     progress notification keeps NexusHD running while films download
+   - the app opens in portrait on phones
    Run from the repository folder: node scripts/android-native.mjs */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,14 +26,14 @@ function findFile(dir, name) {
 
 const mainActivity = findFile(path.join(root, 'java'), 'MainActivity.java');
 if (!mainActivity) {
-  console.log('MainActivity.java not found, picture-in-picture is skipped');
+  console.log('MainActivity.java not found, the native pieces are skipped');
   process.exit(0);
 }
 
 const original = fs.readFileSync(mainActivity, 'utf8');
 const pkg = /^\s*package\s+([\w.]+)\s*;/m.exec(original)?.[1];
 if (!pkg) {
-  console.log('Could not read the package name, picture-in-picture is skipped');
+  console.log('Could not read the package name, the native pieces are skipped');
   process.exit(0);
 }
 
@@ -97,10 +98,183 @@ public class PipPlugin extends Plugin {
 }
 `;
 
+const service = `package ${pkg};
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+
+/* Keeps NexusHD alive while films download, and shows the progress. */
+public class DownloadService extends Service {
+    static final String CHANNEL = "nexushd_download_service";
+    static final int NOTIFICATION_ID = 4711;
+    public static volatile boolean running = false;
+
+    private PowerManager.WakeLock wake;
+    private WifiManager.WifiLock wifi;
+
+    static Notification build(Context context, String title, String text, int progress) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager != null) {
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL, "Downloads in progress", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Shows while films are downloading");
+            channel.setShowBadge(false);
+            manager.createNotificationChannel(channel);
+        }
+
+        Intent open = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        PendingIntent tap = null;
+        if (open != null) {
+            open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+            tap = PendingIntent.getActivity(context, 0, open, flags);
+        }
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Notification.Builder(context, CHANNEL)
+            : new Notification.Builder(context);
+        builder
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setContentIntent(tap);
+        if (progress >= 0) builder.setProgress(100, progress, false);
+        else builder.setProgress(0, 0, true);
+        return builder.build();
+    }
+
+    static void post(Context context, String title, String text, int progress) {
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(NOTIFICATION_ID, build(context, title, text, progress));
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String title = intent != null && intent.getStringExtra("title") != null ? intent.getStringExtra("title") : "Downloading";
+        String text = intent != null && intent.getStringExtra("text") != null ? intent.getStringExtra("text") : "Starting…";
+        int progress = intent != null ? intent.getIntExtra("progress", -1) : -1;
+        Notification notification = build(this, title, text, progress);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+        running = true;
+
+        try {
+            if (wake == null) {
+                PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nexushd:downloads");
+                wake.setReferenceCounted(false);
+                wake.acquire(6 * 60 * 60 * 1000L);
+            }
+            if (wifi == null) {
+                WifiManager manager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                wifi = manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "nexushd:downloads");
+                wifi.setReferenceCounted(false);
+                wifi.acquire();
+            }
+        } catch (Exception ignored) {
+            // the downloads still run, the phone may just sleep sooner
+        }
+        return START_NOT_STICKY;
+    }
+
+    // Android 15 limits how long a data transfer service may run in one go
+    public void onTimeout(int startId, int fgsType) {
+        stopSelf();
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        try {
+            if (wake != null && wake.isHeld()) wake.release();
+            if (wifi != null && wifi.isHeld()) wifi.release();
+        } catch (Exception ignored) {
+        }
+        wake = null;
+        wifi = null;
+        super.onDestroy();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+}
+`;
+
+const servicePlugin = `package ${pkg};
+
+import android.content.Context;
+import android.content.Intent;
+
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+/* Starts, updates and stops the "Downloading" notification service. */
+@CapacitorPlugin(name = "DownloadService")
+public class DownloadServicePlugin extends Plugin {
+    @PluginMethod
+    public void start(PluginCall call) {
+        Context context = getContext();
+        Intent intent = new Intent(context, DownloadService.class);
+        intent.putExtra("title", call.getString("title", "Downloading"));
+        intent.putExtra("text", call.getString("text", ""));
+        intent.putExtra("progress", call.getInt("progress", -1));
+        try {
+            ContextCompat.startForegroundService(context, intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not start the download service");
+        }
+    }
+
+    @PluginMethod
+    public void update(PluginCall call) {
+        DownloadService.post(
+            getContext(),
+            call.getString("title", "Downloading"),
+            call.getString("text", ""),
+            call.getInt("progress", -1)
+        );
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        Context context = getContext();
+        context.stopService(new Intent(context, DownloadService.class));
+        call.resolve();
+    }
+}
+`;
+
 const activity = `package ${pkg};
 
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.view.View;
+import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -108,6 +282,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(PipPlugin.class);
+        registerPlugin(DownloadServicePlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -115,6 +290,35 @@ public class MainActivity extends BridgeActivity {
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         if (PipPlugin.armed) PipPlugin.enterNow(this);
+    }
+
+    // While films download, the page keeps running when the app is not on screen
+    @Override
+    public void onPause() {
+        super.onPause();
+        keepPageRunning();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        keepPageRunning();
+    }
+
+    private void keepPageRunning() {
+        if (!DownloadService.running || getBridge() == null || getBridge().getWebView() == null) return;
+        final WebView web = getBridge().getWebView();
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    web.resumeTimers();
+                    web.onResume();
+                    web.dispatchWindowVisibilityChanged(View.VISIBLE);
+                } catch (Exception ignored) {
+                }
+            }
+        });
     }
 
     @Override
@@ -131,8 +335,10 @@ public class MainActivity extends BridgeActivity {
 `;
 
 fs.writeFileSync(path.join(path.dirname(mainActivity), 'PipPlugin.java'), plugin);
+fs.writeFileSync(path.join(path.dirname(mainActivity), 'DownloadService.java'), service);
+fs.writeFileSync(path.join(path.dirname(mainActivity), 'DownloadServicePlugin.java'), servicePlugin);
 fs.writeFileSync(mainActivity, activity);
-console.log('Wrote PipPlugin.java and MainActivity.java in package', pkg);
+console.log('Wrote PipPlugin, DownloadService, DownloadServicePlugin and MainActivity in package', pkg);
 
 // the manifest: allow the small window, start in portrait
 const manifestFile = path.join(root, 'AndroidManifest.xml');
@@ -156,6 +362,24 @@ xml = xml.replace(/<activity\b[^>]*>/, (tag) => {
   }
   return next;
 });
+
+// background downloads: the permissions and the service
+for (const p of ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC', 'WAKE_LOCK', 'ACCESS_WIFI_STATE']) {
+  if (!xml.includes(`android.permission.${p}"`)) {
+    xml = xml.replace('</manifest>', `    <uses-permission android:name="android.permission.${p}" />\n</manifest>`);
+  }
+}
+if (!xml.includes('.DownloadService')) {
+  xml = xml.replace(
+    '</application>',
+    `    <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>`
+  );
+  console.log('Added the download service');
+}
 
 // shared links: nexushd://movie/123 opens that title in the app
 if (!xml.includes('android:scheme="nexushd"')) {
