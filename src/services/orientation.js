@@ -6,9 +6,9 @@ import { StatusBar } from '@capacitor/status-bar';
    In a browser it uses fullscreen, which is the only way a website is allowed
    to turn the screen.
 
-   The whole app stays in portrait on phones. The video player turns to
-   landscape while a film plays and gives the screen back to portrait when it
-   closes. Tablets and big screens are left free to rotate. */
+   The whole app stays in portrait on phones. The video player follows how you
+   hold the phone (or the Rotate button) while a film plays and gives the screen
+   back to portrait when it closes. Tablets and big screens are left free to rotate. */
 
 const native = () => Capacitor.isNativePlatform();
 const ignore = () => {};
@@ -32,6 +32,20 @@ export async function lockLandscape() {
   try {
     if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
     await window.screen.orientation?.lock?.('landscape');
+  } catch {
+    /* the browser refused */
+  }
+}
+
+/* Lets the phone decide: the screen turns when you turn the phone */
+export async function followPhone() {
+  if (native()) {
+    await ScreenOrientation.unlock().catch(ignore);
+    StatusBar.hide().catch(ignore);
+    return;
+  }
+  try {
+    window.screen.orientation?.unlock?.();
   } catch {
     /* the browser refused */
   }
@@ -70,4 +84,4 @@ export async function releaseOrientation() {
   } catch {
     /* nothing to undo */
   }
-}
+                        }
