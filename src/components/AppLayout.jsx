@@ -8,6 +8,7 @@ import NoInternetSheet from './NoInternetSheet.jsx';
 import OpenInApp from './OpenInApp.jsx';
 import useOnline from '../hooks/useOnline.js';
 import useDownloads, { pauseDownload, resumeDownload } from '../services/downloadManager.js';
+import { syncDownloadService } from '../services/downloadService.js';
 import '../styles/offline.css';
 import '../styles/adaptive.css';
 import '../styles/layers.css';
@@ -27,6 +28,11 @@ export default function AppLayout() {
   const autoPaused = useRef(new Set());
   const itemsRef = useRef(items);
   itemsRef.current = items;
+
+  // the "Downloading" notification that keeps downloads going when the app is left
+  useEffect(() => {
+    syncDownloadService(items);
+  }, [items]);
 
   useEffect(() => {
     // Went offline: pause running downloads so they can pick up again later
