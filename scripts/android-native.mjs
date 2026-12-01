@@ -4,6 +4,8 @@
      small video window when the person leaves the app while a film plays
    - background downloads: a small foreground service ("DownloadService") with a
      progress notification keeps NexusHD running while films download
+   - push notifications: copies google-services.json (from the Firebase console)
+     into the Android project and sets the default icon and channel
    - the app opens in portrait on phones
    Run from the repository folder: node scripts/android-native.mjs */
 import fs from 'node:fs';
@@ -379,6 +381,39 @@ if (!xml.includes('.DownloadService')) {
     </application>`
   );
   console.log('Added the download service');
+}
+
+// push notifications: the Firebase file you download from the Firebase console
+// (it sits in the repository folder) and the default icon and channel
+const firebaseFile = 'google-services.json';
+if (fs.existsSync(firebaseFile)) {
+  let firebase = null;
+  try {
+    firebase = JSON.parse(fs.readFileSync(firebaseFile, 'utf8'));
+  } catch {
+    console.error('google-services.json is not valid. Download it again from the Firebase console.');
+    process.exit(1);
+  }
+  const names = (firebase.client || []).map((c) => c.client_info?.android_client_info?.package_name);
+  if (!names.includes(pkg)) {
+    console.error(
+      `google-services.json has no Android app called ${pkg} (it has: ${names.join(', ') || 'none'}). ` +
+        'In the Firebase console add an Android app with that name, then download the file again.'
+    );
+    process.exit(1);
+  }
+  fs.copyFileSync(firebaseFile, 'android/app/google-services.json');
+  console.log('Added google-services.json for push notifications');
+} else {
+  console.log('google-services.json is not in the repository, so this build has no push notifications');
+}
+if (!xml.includes('default_notification_channel_id')) {
+  xml = xml.replace(
+    '</application>',
+    `    <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="nexushd_updates" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_nexus" />
+    </application>`
+  );
 }
 
 // shared links: nexushd://movie/123 opens that title in the app
