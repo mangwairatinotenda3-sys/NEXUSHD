@@ -16,6 +16,8 @@ import {
   PictureInPicture2,
   SlidersHorizontal,
   Wifi,
+  Flame,
+  CalendarCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header.jsx';
@@ -26,6 +28,7 @@ import useLocalStorage from '../hooks/useLocalStorage.js';
 import useHistory from '../hooks/useHistory.js';
 import { useApp } from '../context/AppContext.jsx';
 import { ensureNotificationPermission } from '../services/notify.js';
+import { getPushPrefs, pushSupported, setPushPrefs, startPush, stopPush } from '../services/push.js';
 import useNetwork, { setWifiOnly } from '../services/network.js';
 import { autoPipEnabled, pipAvailable, setAutoPip } from '../services/pip.js';
 import { openWelcome } from '../services/welcome.js';
@@ -46,6 +49,7 @@ export default function Settings() {
   const [pipOk, setPipOk] = useState(false);
   const [autoPip, setAutoPipState] = useState(autoPipEnabled);
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [pushPrefs, setPushPrefsState] = useState(getPushPrefs);
 
   useEffect(() => {
     let off = false;
@@ -69,6 +73,7 @@ export default function Settings() {
   const toggleNotifications = async () => {
     if (notifications) {
       setNotifications(false);
+      stopPush();
       return;
     }
     const permission = await ensureNotificationPermission();
@@ -77,6 +82,12 @@ export default function Settings() {
       return;
     }
     setNotifications(true);
+    startPush({ ask: true });
+  };
+
+  const togglePref = async (key) => {
+    const next = await setPushPrefs({ [key]: !pushPrefs[key] });
+    setPushPrefsState(next);
   };
 
   const toggleAutoPip = () => {
@@ -128,6 +139,31 @@ export default function Settings() {
           <span className="row-label">Notifications</span>
           <span className={`switch ${notifications ? 'on' : ''}`} />
         </button>
+
+        {notifications && pushSupported && (
+          <>
+            <button
+              className="row"
+              onClick={() => togglePref('trending')}
+              role="switch"
+              aria-checked={pushPrefs.trending}
+            >
+              <Flame size={22} />
+              <span className="row-label">Trending picks</span>
+              <span className={`switch ${pushPrefs.trending ? 'on' : ''}`} />
+            </button>
+            <button
+              className="row"
+              onClick={() => togglePref('releases')}
+              role="switch"
+              aria-checked={pushPrefs.releases}
+            >
+              <CalendarCheck size={22} />
+              <span className="row-label">Release days and coming soon</span>
+              <span className={`switch ${pushPrefs.releases ? 'on' : ''}`} />
+            </button>
+          </>
+        )}
 
         <button className="row" onClick={() => setAboutOpen(!aboutOpen)} aria-expanded={aboutOpen}>
           <Info size={22} />
@@ -278,4 +314,4 @@ export default function Settings() {
       {toast && <div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>}
     </div>
   );
-  }
+}
