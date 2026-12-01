@@ -1999,8 +1999,134 @@
               You can also download the newest file from this page. It installs over the old one and
               keeps your downloads and your account.
             </p>
+               </details>
+        </section>
 
-                <script>
+        <section class="reveal">
+          <div class="final">
+            <h2>Ready to find your next film?</h2>
+            <a
+              class="cta"
+              id="download-bottom"
+              href="https://github.com/mangwairatinotenda3-sys/NEXUSHD/releases/latest/download/NexusHD.apk"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14" />
+              </svg>
+              Download for Android
+            </a>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <nav>
+          <a href="./#/legal/privacy">Privacy Policy</a>
+          <a href="./#/legal/terms">Terms of Use</a>
+          <a href="https://github.com/mangwairatinotenda3-sys/NEXUSHD/releases">All versions</a>
+          <a href="https://github.com/mangwairatinotenda3-sys/NEXUSHD/issues">Report a problem</a>
+        </nav>
+        <p>
+          This product uses the TMDB API but is not endorsed or certified by TMDB. Trailers play in
+          YouTube's player. Free Films are hosted by the Internet Archive.
+        </p>
+        <p id="music-footer-credit"></p>
+        <p>© NexusHD</p>
+      </footer>
+    </div>
+
+    <div class="music" id="music" role="region" aria-label="Background music">
+      <div class="music-bar">
+        <button class="music-play" id="music-toggle" type="button" aria-label="Play music">
+          <svg class="i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
+          </svg>
+          <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="5" width="4.5" height="14" rx="1.2" />
+            <rect x="13.5" y="5" width="4.5" height="14" rx="1.2" />
+          </svg>
+        </button>
+        <div class="music-info" aria-live="polite">
+          <strong id="music-title">Play some music</strong>
+          <span id="music-sub">Relax while you read</span>
+        </div>
+        <span class="music-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        <button class="music-more" id="music-more" type="button" aria-expanded="false" aria-controls="music-panel" aria-label="Music options">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 15 6-6 6 6" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="music-panel" id="music-panel" hidden>
+        <div class="music-row">
+          <button class="music-skip" id="music-prev" type="button" aria-label="Previous song">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h2v14H7zM20 5.6v12.8a.8.8 0 0 1-1.25.66L10 13.1a.8.8 0 0 1 0-1.32l8.75-6.84A.8.8 0 0 1 20 5.6Z" /></svg>
+          </button>
+          <button class="music-skip" id="music-next" type="button" aria-label="Next song">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15 5h2v14h-2zM4 5.6v12.8a.8.8 0 0 0 1.25.66L14 13.1a.8.8 0 0 0 0-1.32L5.25 4.94A.8.8 0 0 0 4 5.6Z" /></svg>
+          </button>
+          <label class="music-vol">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+            </svg>
+            <input id="music-vol" type="range" min="0" max="100" step="1" value="60" aria-label="Volume" />
+          </label>
+        </div>
+        <p class="music-credit" id="music-credit"></p>
+      </div>
+    </div>
+
+    <script>
+      /* Shows the newest version, and sends people to the releases page if the
+         first release is not published yet. */
+      (function () {
+        var repo = 'mangwairatinotenda3-sys/NEXUSHD';
+        var meta = document.getElementById('meta');
+        var buttons = [document.getElementById('download'), document.getElementById('download-bottom')];
+
+        fetch('https://api.github.com/repos/' + repo + '/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+        })
+          .then(function (res) {
+            if (res.status === 404) throw new Error('none');
+            if (!res.ok) throw new Error('skip');
+            return res.json();
+          })
+          .then(function (rel) {
+            var apk = (rel.assets || []).filter(function (a) {
+              return /\.apk$/i.test(a.name);
+            })[0];
+            if (!apk) throw new Error('none');
+            var version = (/(\d+\.\d+\.\d+)/.exec(rel.name || rel.tag_name || '') || [])[1];
+            var mb = Math.round(apk.size / 1048576);
+            var date = rel.published_at
+              ? new Date(rel.published_at).toLocaleDateString(undefined, {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })
+              : '';
+            meta.textContent =
+              (version ? 'Version ' + version + ' · ' : '') +
+              mb +
+              ' MB · Android 6.0 or newer · Free · No ads' +
+              (date ? ' · Updated ' + date : '');
+          })
+          .catch(function (err) {
+            // a busy or blocked GitHub keeps the normal download link
+            if (err && err.message === 'skip') return;
+            if (err instanceof TypeError) return;
+            buttons.forEach(function (b) {
+              b.href = 'https://github.com/' + repo + '/releases';
+            });
+            meta.textContent = 'The first version is on its way. Tap the button to see all releases.';
+          });
+      })();
+    </script>
+
+         <script>
       /* The phone, laptop and TV take turns, like templates. */
       (function () {
         var stage = document.getElementById('stage');
