@@ -1,0 +1,57 @@
+/* The banner shown when a notification arrives while the app is open */
+.push-banner {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 10px);
+  left: 12px;
+  right: 12px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  text-align: left;
+  animation: push-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.push-banner b {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.push-banner span {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.push-banner.out {
+  animation: push-out 0.2s ease-in both;
+}
+
+@keyframes push-in {
+  from {
+    opacity: 0;
+    transform: translateY(-24px) scale(0.97);
+  }
+}
+
+@keyframes push-out {
+  to {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .push-banner,
+  .push-banner.out {
+    animation: none;
+  }
+}
