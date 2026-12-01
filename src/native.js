@@ -5,11 +5,12 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { BACK_EVENT } from './services/welcome.js';
 import { lockAppOrientation } from './services/orientation.js';
 import { routeFromLink } from './services/links.js';
+import './services/push.js';
 
 /* Native touches for the Android app. On the web this does nothing. */
 
 if (Capacitor.isNativePlatform()) {
-  // The whole app stays in portrait on phones; the video player turns to landscape by itself
+  // The whole app stays in portrait on phones; the video player follows how you hold the phone
   lockAppOrientation();
 
   // Status bar follows the app theme
@@ -78,4 +79,4 @@ if (Capacitor.isNativePlatform()) {
     },
     true
   );
-  }
+        }
