@@ -1,0 +1,86 @@
+name: Movie notifications
+
+# Sends the movie notifications by itself, on a schedule (all times are UTC):
+#   trending      every day at 16:00
+#   releases      every day at 07:00  (a film or show in somebody's My List comes out today)
+#   coming soon   every Friday at 15:00
+# You can also run any of them yourself from the Actions tab.
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+    - cron: '0 16 * * *'
+    - cron: '0 15 * * 5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'What to send'
+        required: true
+        default: trending
+        type: choice
+        options:
+          - trending
+          - releases
+          - soon
+      dry_run:
+        description: 'Only show what would be sent, send nothing'
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Work out what to send
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          CHOSEN: ${{ inputs.mode }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            mode="$CHOSEN"
+            dry="$DRY"
+          else
+            dry="false"
+            case "$SCHEDULE" in
+              "0 7 * * *")  mode="releases" ;;
+              "0 16 * * *") mode="trending" ;;
+              "0 15 * * 5") mode="soon" ;;
+              *) echo "Unknown schedule: $SCHEDULE"; exit 1 ;;
+            esac
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "dry=$dry" >> "$GITHUB_OUTPUT"
+
+      - name: Send
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          PUSH_ADMIN_KEY: ${{ secrets.PUSH_ADMIN_KEY }}
+          MODE: ${{ steps.pick.outputs.mode }}
+          DRY: ${{ steps.pick.outputs.dry }}
+        run: |
+          if [ -z "$PUSH_ADMIN_KEY" ]; then
+            echo "The PUSH_ADMIN_KEY secret is missing. Add it under Settings, Secrets and variables, Actions."
+            exit 1
+          fi
+
+          payload=$(jq -n --arg mode "$MODE" --argjson dry "$DRY" '{mode: $mode, dry_run: $dry}')
+
+          status=$(curl -sS -o response.json -w '%{http_code}' \
+            -X POST "$SUPABASE_URL/functions/v1/send-push" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "x-admin-key: $PUSH_ADMIN_KEY" \
+            -H "Content-Type: application/json" \
+            -d "$payload")
+
+          echo "Mode: $MODE  Dry run: $DRY  Answer ($status):"
+          cat response.json
+          echo
+          if [ "$status" != "200" ]; then
+            exit 1
+          fi
