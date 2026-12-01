@@ -41,6 +41,32 @@ export const markVersionSeen = () => write(VERSION_KEY, APP_VERSION);
    each release that should show the "What's new" sheet once. */
 export const RELEASES = [
   {
+    version: '1.4.2',
+    title: 'Movie notifications, a better Profile',
+    highlights: [
+      {
+        icon: 'bell',
+        title: 'Movie notifications',
+        text: 'Get a poster notification when a film is trending, when something in your My List comes out, and a weekly Coming soon pick. Choose what you want in Settings.',
+      },
+      {
+        icon: 'user',
+        title: 'A new Profile',
+        text: 'Your level, shortcuts to your lists and downloads, 11 achievements to unlock and the films you watched recently.',
+      },
+      {
+        icon: 'download',
+        title: 'Downloads keep going',
+        text: 'Leave the app and your films keep downloading, with progress in the notification and a count on the Downloads tab.',
+      },
+      {
+        icon: 'rotate',
+        title: 'The player follows your phone',
+        text: 'It no longer forces landscape. Turn your phone and the film turns with it, and it covers the whole screen.',
+      },
+    ],
+  },
+  {
     version: '1.4.0',
     title: 'Offline browsing, player settings, your stats',
     highlights: [
@@ -76,7 +102,8 @@ export const RELEASES = [
       },
     ],
   },
-  {
+
+     {
     version: '1.3.0',
     title: 'Your lists, reminders, better search',
     highlights: [
@@ -148,7 +175,8 @@ export const RELEASES = [
       },
     ],
   },
-  {
+
+     {
     version: '1.1.0',
     title: 'A better player, faster downloads',
     highlights: [
