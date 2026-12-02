@@ -1,0 +1,102 @@
+/* Home: the top bar stays on screen (brand, search, tabs).
+   Loaded after home.css and homefeed.css. */
+
+.home-top {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid transparent;
+  background: var(--bg);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+@supports (background: color-mix(in srgb, red, blue)) {
+  .home-top {
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .home-top {
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+  }
+}
+
+.home-top.stuck {
+  border-bottom-color: var(--card-border);
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.6);
+}
+
+.home-top .home-header {
+  padding: calc(var(--safe-top) + 10px) 12px 2px 20px;
+}
+
+/* the brand is a button: tap it to go back to the top */
+.home-top .home-brand {
+  padding: 4px 6px 4px 0;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.home-top .home-brand:active {
+  opacity: 0.7;
+  transform: scale(0.97);
+}
+
+/* search bar: tucks away while you scroll down */
+.home-search-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
+}
+
+.home-search-wrap > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.home-top .home-search {
+  margin: 8px 16px 2px;
+}
+
+.home-top.compact .home-search-wrap {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* the small search button appears in the bar when the big one is tucked away */
+.home-mini-search {
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, transform 0.25s ease;
+}
+
+.home-top.compact .home-mini-search {
+  width: 40px;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.home-top .home-tabs {
+  padding: 8px 20px 0;
+}
+
+.home-top .home-tabs button {
+  padding: 6px 0 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-search-wrap,
+  .home-mini-search,
+  .home-top {
+    transition: none;
+  }
+  }
