@@ -41,6 +41,32 @@ export const markVersionSeen = () => write(VERSION_KEY, APP_VERSION);
    each release that should show the "What's new" sheet once. */
 export const RELEASES = [
   {
+    version: '1.4.3',
+    title: 'Sign in with Google, your own profile',
+    highlights: [
+      {
+        icon: 'user',
+        title: 'Sign in with Google',
+        text: 'One tap and your lists, ratings and progress follow you to every phone. No passwords to remember.',
+      },
+      {
+        icon: 'star',
+        title: 'Your name and @username',
+        text: 'Pick a display name, a @username and a short bio, with a live check that the username is free.',
+      },
+      {
+        icon: 'shield',
+        title: 'Account in Settings',
+        text: 'Sign out and Delete account now live in Settings, together with the rest of your controls.',
+      },
+      {
+        icon: 'bell',
+        title: 'Movie notifications',
+        text: 'Trending picks, release days for your My List and a weekly Coming soon pick, with posters.',
+      },
+    ],
+  },
+  {
     version: '1.4.2',
     title: 'Movie notifications, a better Profile',
     highlights: [
@@ -102,8 +128,7 @@ export const RELEASES = [
       },
     ],
   },
-
-     {
+  {
     version: '1.3.0',
     title: 'Your lists, reminders, better search',
     highlights: [
@@ -175,8 +200,7 @@ export const RELEASES = [
       },
     ],
   },
-
-     {
+  {
     version: '1.1.0',
     title: 'A better player, faster downloads',
     highlights: [
