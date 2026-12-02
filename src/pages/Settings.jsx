@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Moon,
   Bell,
@@ -18,26 +19,42 @@ import {
   Wifi,
   Flame,
   CalendarCheck,
+  LogIn,
+  LogOut,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import BrandMark from '../components/BrandMark.jsx';
 import { UpdateSheet } from '../components/UpdatePrompt.jsx';
+import { DeleteAccountSheet, SignOutSheet } from '../components/AccountSheets.jsx';
 import { PlayerSettingsSheet } from '../components/PlayerSettings.jsx';
 import useLocalStorage from '../hooks/useLocalStorage.js';
 import useHistory from '../hooks/useHistory.js';
 import { useApp } from '../context/AppContext.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { ensureNotificationPermission } from '../services/notify.js';
 import { getPushPrefs, pushSupported, setPushPrefs, startPush, stopPush } from '../services/push.js';
 import useNetwork, { setWifiOnly } from '../services/network.js';
 import { autoPipEnabled, pipAvailable, setAutoPip } from '../services/pip.js';
 import { openWelcome } from '../services/welcome.js';
 import { APP_VERSION, BUILD, checkForUpdate, updatesSupported } from '../services/update.js';
+import '../styles/account.css';
 import '../styles/update.css';
+
+/* Sheets are drawn on the app shell, so the bottom menu can never cover them */
+const layer = (node) => {
+  const shell = typeof document !== 'undefined' ? document.querySelector('.app-shell') : null;
+  return shell ? createPortal(node, shell) : node;
+};
 
 export default function Settings() {
   const navigate = useNavigate();
   const { theme, setTheme, notifications, setNotifications } = useApp();
+  const { user, profile, loading: authLoading, signOut, deleteAccount } = useAuth();
+  const [sheet, setSheet] = useState(null); // 'signout' | 'delete'
+  const switching = useRef(false);
   const [recent, setRecent] = useLocalStorage('nexushd:recent-searches', []);
   const history = useHistory();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -71,24 +88,46 @@ export default function Settings() {
 
   // Turning alerts on asks Android for permission first
   const toggleNotifications = async () => {
-    if (notifications) {
-      setNotifications(false);
-      stopPush();
-      return;
+    if (switching.current) return; // ignore fast double taps while Android is being asked
+    switching.current = true;
+    try {
+      if (notifications) {
+        setNotifications(false);
+        await stopPush();
+        return;
+      }
+      const permission = await ensureNotificationPermission();
+      if (permission === 'denied') {
+        showToast('Notifications are blocked. Allow them for NexusHD in Android settings.');
+        return;
+      }
+      setNotifications(true);
+      await startPush({ ask: true });
+    } finally {
+      switching.current = false;
     }
-    const permission = await ensureNotificationPermission();
-    if (permission === 'denied') {
-      showToast('Notifications are blocked. Allow them for NexusHD in Android settings.');
-      return;
-    }
-    setNotifications(true);
-    startPush({ ask: true });
   };
 
   const togglePref = async (key) => {
-    const next = await setPushPrefs({ [key]: !pushPrefs[key] });
-    setPushPrefsState(next);
+    const wanted = { ...pushPrefs, [key]: !pushPrefs[key] };
+    setPushPrefsState(wanted); // the switch moves at once
+    const saved = await setPushPrefs({ [key]: wanted[key] });
+    setPushPrefsState(saved);
   };
+
+  const doSignOut = async () => {
+    await signOut();
+    setSheet(null);
+    showToast('Signed out');
+  };
+
+  const doDelete = async () => {
+    const err = await deleteAccount();
+    if (!err) navigate('/profile', { replace: true, state: { farewell: true } });
+    return err;
+  };
+
+  const accountName = profile?.display_name || user?.user_metadata?.full_name || profile?.username || user?.email || '';
 
   const toggleAutoPip = () => {
     const next = !autoPip;
@@ -114,6 +153,50 @@ export default function Settings() {
   return (
     <div className="page">
       <Header title="Settings" back />
+
+      {authLoading ? (
+        <div className="card" aria-busy="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="row">
+              <div className="skeleton" style={{ width: 22, height: 22 }} />
+              <div className="skeleton" style={{ flex: 1, height: 16 }} />
+            </div>
+          ))}
+        </div>
+      ) : user ? (
+        <>
+          <div className="section-label">Account</div>
+          <div className="card">
+            <button className="row" onClick={() => navigate('/profile')}>
+              <Pencil size={22} />
+              <span className="row-label">Edit profile</span>
+              <span className="muted" style={{ maxWidth: '45%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {accountName}
+              </span>
+              <ChevronRight size={20} className="muted" />
+            </button>
+            <button className="row" onClick={() => setSheet('signout')}>
+              <LogOut size={22} />
+              <span className="row-label">Sign out</span>
+              <ChevronRight size={20} className="muted" />
+            </button>
+            <button className="row" onClick={() => setSheet('delete')} style={{ color: '#ff5a5f' }}>
+              <Trash2 size={22} />
+              <span className="row-label">Delete account</span>
+              <ChevronRight size={20} className="muted" />
+            </button>
+          </div>
+          <div className="section-label">App</div>
+        </>
+      ) : (
+        <div className="card">
+          <button className="row" onClick={() => navigate('/profile')}>
+            <LogIn size={22} />
+            <span className="row-label">Sign in with Google</span>
+            <ChevronRight size={20} className="muted" />
+          </button>
+        </div>
+      )}
 
       <div className="card">
         <div className="row">
@@ -302,10 +385,11 @@ export default function Settings() {
           NEXUS<span>HD</span>
         </div>
         <div className="brand-tag">Stream · Download · Enjoy</div>
-        <div className="brand-tag" style={{ marginTop: 6 }}>
-          Made for movie lovers ❤️
-        </div>
       </div>
+
+      {sheet === 'signout' && layer(<SignOutSheet onConfirm={doSignOut} onClose={() => setSheet(null)} />)}
+
+      {sheet === 'delete' && layer(<DeleteAccountSheet onDelete={doDelete} onClose={() => setSheet(null)} />)}
 
       {playerOpen && <PlayerSettingsSheet onClose={() => setPlayerOpen(false)} />}
 
@@ -314,4 +398,4 @@ export default function Settings() {
       {toast && <div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>}
     </div>
   );
-}
+        }
