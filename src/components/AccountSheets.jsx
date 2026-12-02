@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Lock, Trash2, User } from 'lucide-react';
+import { AlertCircle, AtSign, Check, Trash2, User, X } from 'lucide-react';
 import {
   Field,
   NAME_HINT,
-  NAME_RE,
-  PasswordStrength,
-  PasswordToggle,
-  friendlyError,
+  cleanUsername,
+  usernameProblem,
 } from './AuthForms.jsx';
+import { cooldownLeft } from '../context/AuthContext.jsx';
 import '../styles/profile.css';
+import '../styles/google-auth.css';
 
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 const NO_CONNECTION = 'No connection. Check your internet and try again.';
+const BIO_MAX = 80;
+const NAME_LEN = 30;
 
 function ErrorBox({ text }) {
   if (!text) return null;
@@ -23,134 +25,171 @@ function ErrorBox({ text }) {
   );
 }
 
-/* ---------- Username ---------- */
+/* ---------- Edit profile (name, @username, bio) ---------- */
 
-export function EditNameSheet({ current, onSave, onClose }) {
-  const [value, setValue] = useState(current);
+const SAVE_ERRORS = {
+  taken: 'That username is taken. Try another one.',
+  invalid: NAME_HINT,
+  name_invalid: 'Enter a name between 1 and 30 characters.',
+  bio_long: `Your bio can have up to ${BIO_MAX} characters.`,
+  network: 'Could not save. Check your connection and try again.',
+};
+
+export function EditProfileSheet({ profile, fallbackName, onCheck, onSave, onClose }) {
+  const currentUser = profile?.username || '';
+  const [name, setName] = useState(profile?.display_name || fallbackName || '');
+  const [username, setUsername] = useState(currentUser);
+  const [bio, setBio] = useState(profile?.bio || '');
+  const [status, setStatus] = useState('same'); // same | checking | ok | taken | invalid | error
+  const [problem, setProblem] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const days = cooldownLeft(profile);
+  const locked = days > 0 && Boolean(currentUser);
+  const seq = useRef(0);
+
+  // checks the username a moment after typing stops
+  useEffect(() => {
+    const value = cleanUsername(username);
+    if (locked || value === currentUser) {
+      setStatus('same');
+      setProblem('');
+      return undefined;
+    }
+    const bad = usernameProblem(value);
+    if (bad) {
+      setStatus('invalid');
+      setProblem(bad);
+      return undefined;
+    }
+    setProblem('');
+    setStatus('checking');
+    const mine = ++seq.current;
+    const timer = setTimeout(async () => {
+      const result = await onCheck(value);
+      if (mine !== seq.current) return;
+      setStatus(result === 'ok' || result === 'mine' ? (result === 'mine' ? 'same' : 'ok') : result);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [username, currentUser, locked, onCheck]);
+
+  const value = cleanUsername(username);
+  const canSave =
+    !busy &&
+    name.trim().length > 0 &&
+    (status === 'ok' || status === 'same' || status === 'error');
 
   const save = async (e) => {
     e.preventDefault();
-    if (busy) return;
-    const v = value.trim();
-    // nothing changed: just close (a name made from an email may not follow the rules below)
-    if (v === current) {
-      onClose();
-      return;
-    }
-    if (!NAME_RE.test(v)) {
-      setError(NAME_HINT);
-      return;
-    }
+    if (!canSave) return;
     if (offline()) {
       setError(NO_CONNECTION);
       return;
     }
     setBusy(true);
-    const err = await onSave(v);
+    setError('');
+    const res = await onSave({
+      displayName: name.trim(),
+      username: locked ? currentUser : value,
+      bio: bio.trim(),
+    });
     setBusy(false);
-    if (err) setError(friendlyError(err));
-    else onClose(true);
+    if (res.error === 'cooldown') {
+      setError(`You can change your username again in ${res.days || days} days.`);
+    } else if (res.error) {
+      setError(SAVE_ERRORS[res.error] || SAVE_ERRORS.network);
+      if (res.error === 'taken') setStatus('taken');
+    } else {
+      onClose(true);
+    }
   };
+
+  let hint = null;
+  if (locked) {
+    hint = <div className="un-status">You can change your username again in {days} {days === 1 ? 'day' : 'days'}.</div>;
+  } else if (status === 'checking') {
+    hint = <div className="un-status">Checking…</div>;
+  } else if (status === 'ok') {
+    hint = (
+      <div className="un-status ok">
+        <Check size={14} /> @{value} is available
+      </div>
+    );
+  } else if (status === 'taken') {
+    hint = (
+      <div className="un-status bad">
+        <X size={14} /> @{value} is taken
+      </div>
+    );
+  } else if (status === 'error') {
+    hint = <div className="un-status">Could not check right now. You can still save.</div>;
+  } else {
+    hint = <div className="un-status">You can change it once every 30 days.</div>;
+  }
 
   return (
     <div className="sheet-backdrop" onClick={() => !busy && onClose()}>
-      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={save} noValidate>
-        <h3>Edit username</h3>
-        <p>This is the name shown on your profile.</p>
+      <form className="sheet tall" onClick={(e) => e.stopPropagation()} onSubmit={save} noValidate>
+        <h3>Edit profile</h3>
+        <p>This is how you show up in NexusHD.</p>
+        <ErrorBox text={error} />
+
         <Field
-          label="Username"
+          label="Name"
           icon={User}
-          error={error}
-          value={value}
-          maxLength={20}
+          value={name}
+          maxLength={NAME_LEN}
           onChange={(e) => {
-            setValue(e.target.value);
+            setName(e.target.value);
             setError('');
           }}
-          autoFocus
+          placeholder="Your name"
+          autoComplete="name"
+        />
+
+        <Field
+          label="Username"
+          icon={AtSign}
+          error={status === 'invalid' ? problem : ''}
+          hint={hint}
+          value={username}
+          maxLength={30}
+          disabled={locked}
+          onChange={(e) => {
+            setUsername(e.target.value.replace(/\s/g, ''));
+            setError('');
+          }}
+          placeholder="username"
           autoCapitalize="none"
           autoCorrect="off"
           spellCheck={false}
         />
-        <div className="sheet-actions">
-          <button type="button" onClick={() => onClose()} disabled={busy}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save'}
-          </button>
+
+        <div className="field">
+          <div className="field-label">Bio</div>
+          <div className="field-box bio-box">
+            <textarea
+              aria-label="Bio"
+              value={bio}
+              maxLength={BIO_MAX}
+              rows={2}
+              placeholder="Tell people what you like to watch"
+              onChange={(e) => {
+                setBio(e.target.value.replace(/\n/g, ' '));
+                setError('');
+              }}
+            />
+          </div>
+          <div className="bio-count">
+            {bio.length}/{BIO_MAX}
+          </div>
         </div>
-      </form>
-    </div>
-  );
-}
 
-/* ---------- Password ---------- */
-
-export function ChangePasswordSheet({ onSave, onClose }) {
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [showPw, setShowPw] = useState(false);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const save = async (e) => {
-    e.preventDefault();
-    if (busy) return;
-    setFormError('');
-    const next = {};
-    if (password.length < 6) next.password = 'At least 6 characters';
-    if (confirm !== password) next.confirm = 'The passwords do not match';
-    setErrors(next);
-    if (Object.keys(next).length) return;
-    if (offline()) {
-      setFormError(NO_CONNECTION);
-      return;
-    }
-    setBusy(true);
-    const error = await onSave(password);
-    setBusy(false);
-    if (error) setFormError(friendlyError(error));
-    else onClose(true);
-  };
-
-  return (
-    <div className="sheet-backdrop" onClick={() => !busy && onClose()}>
-      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={save} noValidate>
-        <h3>Change password</h3>
-        <p>You stay signed in on this phone.</p>
-        <ErrorBox text={formError} />
-        <Field
-          label="New password"
-          icon={Lock}
-          error={errors.password}
-          type={showPw ? 'text' : 'password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 6 characters"
-          autoComplete="new-password"
-          autoFocus
-          right={<PasswordToggle shown={showPw} onToggle={() => setShowPw(!showPw)} />}
-        />
-        <PasswordStrength value={password} />
-        <Field
-          label="Confirm new password"
-          icon={Lock}
-          error={errors.confirm}
-          type={showPw ? 'text' : 'password'}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          placeholder="Type it again"
-          autoComplete="new-password"
-        />
         <div className="sheet-actions">
           <button type="button" onClick={() => onClose()} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={busy}>
+          <button type="submit" className="primary" disabled={!canSave}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -306,8 +345,7 @@ export function SignOutSheet({ onConfirm, onClose }) {
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <h3>Sign out?</h3>
         <p>
-          Your lists and ratings stay safe in your account. You can sign back in any time with your
-          email and password.
+          Your lists and ratings stay safe in your account. You can sign back in any time with Google.
         </p>
         <div className="sheet-actions">
           <button type="button" onClick={() => onClose()} disabled={busy}>
@@ -376,4 +414,4 @@ export function DeleteAccountSheet({ onDelete, onClose }) {
       </form>
     </div>
   );
-}
+  }
