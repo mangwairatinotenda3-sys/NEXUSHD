@@ -23,6 +23,8 @@ import {
   LogOut,
   Pencil,
   Trash2,
+  BellRing,
+  ExternalLink,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header.jsx';
@@ -38,6 +40,14 @@ import { ensureNotificationPermission } from '../services/notify.js';
 import { getPushPrefs, pushSupported, setPushPrefs, startPush, stopPush } from '../services/push.js';
 import useNetwork, { setWifiOnly } from '../services/network.js';
 import { autoPipEnabled, pipAvailable, setAutoPip } from '../services/pip.js';
+import {
+  notificationStatus,
+  onReturn,
+  openAppSettings,
+  openNotificationSettings,
+  permissionsSupported,
+  requestNotifications,
+} from '../services/permissions.js';
 import { openWelcome } from '../services/welcome.js';
 import { APP_VERSION, BUILD, checkForUpdate, updatesSupported } from '../services/update.js';
 import '../styles/account.css';
@@ -55,6 +65,7 @@ export default function Settings() {
   const { user, profile, loading: authLoading, signOut, deleteAccount } = useAuth();
   const [sheet, setSheet] = useState(null); // 'signout' | 'delete'
   const switching = useRef(false);
+  const [permission, setPermission] = useState(null); // granted | denied | prompt
   const [recent, setRecent] = useLocalStorage('nexushd:recent-searches', []);
   const history = useHistory();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -75,6 +86,22 @@ export default function Settings() {
     });
     return () => {
       off = true;
+    };
+  }, []);
+
+  // what the phone allows right now; checked again when you come back from the phone's settings
+  useEffect(() => {
+    if (!permissionsSupported) return undefined;
+    let off = false;
+    const check = () =>
+      notificationStatus().then((status) => {
+        if (!off) setPermission(status);
+      });
+    check();
+    const stop = onReturn(check);
+    return () => {
+      off = true;
+      stop();
     };
   }, []);
 
@@ -106,6 +133,23 @@ export default function Settings() {
     } finally {
       switching.current = false;
     }
+  };
+
+  // Permissions > Notifications: asks the first time, otherwise opens the phone's settings
+  const notificationPermission = async () => {
+    if (permission === 'prompt') {
+      const result = await requestNotifications();
+      setPermission(result);
+      if (result === 'granted') {
+        setNotifications(true);
+        startPush({ ask: true });
+        showToast('Notifications are allowed');
+      } else {
+        showToast('Notifications are off. You can allow them in your phone settings.');
+      }
+      return;
+    }
+    if (!(await openNotificationSettings())) showToast("Couldn't open the phone settings");
   };
 
   const togglePref = async (key) => {
@@ -297,6 +341,46 @@ export default function Settings() {
         )}
       </div>
 
+      {permissionsSupported && (
+        <>
+          <div className="section-label">Permissions</div>
+          <div className="card">
+            {permission === null ? (
+              <div className="row" aria-busy="true">
+                <div className="skeleton" style={{ width: 22, height: 22 }} />
+                <div className="skeleton" style={{ flex: 1, height: 16 }} />
+              </div>
+            ) : (
+              <button className="row" onClick={notificationPermission}>
+                <BellRing size={22} />
+                <span className="row-label">Notifications</span>
+                <span
+                  className="muted"
+                  style={permission === 'granted' ? { color: '#34c759' } : permission === 'denied' ? { color: '#ff5a5f' } : undefined}
+                >
+                  {permission === 'granted' ? 'Allowed' : permission === 'denied' ? 'Not allowed' : 'Not asked yet'}
+                </span>
+                <ChevronRight size={20} className="muted" />
+              </button>
+            )}
+            <button
+              className="row"
+              onClick={async () => {
+                if (!(await openAppSettings())) showToast("Couldn't open the phone settings");
+              }}
+            >
+              <ExternalLink size={22} />
+              <span className="row-label">Phone settings for NexusHD</span>
+              <ChevronRight size={20} className="muted" />
+            </button>
+            <div className="about-panel">
+              NexusHD only uses Notifications, for movie alerts and download progress. It never asks for your
+              camera, location, contacts or microphone.
+            </div>
+          </div>
+        </>
+      )}
+
       <div className="card">
         <button className="row" onClick={() => setPlayerOpen(true)}>
           <SlidersHorizontal size={22} />
@@ -398,4 +482,4 @@ export default function Settings() {
       {toast && <div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>}
     </div>
   );
-        }
+  }
