@@ -17,7 +17,15 @@ const native = Capacitor.isNativePlatform();
 export const APP_REDIRECT = 'nexushd://auth';
 const EVENT = 'nexushd:google';
 
-const webRedirect = () => `${window.location.origin}${import.meta.env.BASE_URL || '/'}`;
+// GitHub Pages lives at /NEXUSHD/, NOT at the root.
+// If we send Google back to the root, we get 404 with ?code=...
+// So hard-code the correct return URL for GitHub Pages.
+const webRedirect = () => {
+  if (typeof window !== 'undefined' && window.location.hostname.includes('github.io')) {
+    return 'https://mangwairatinotenda3-sys.github.io/NEXUSHD/';
+  }
+  return `${window.location.origin}${import.meta.env.BASE_URL || '/'}`;
+};
 
 let lastError = '';
 let started = false;
@@ -165,4 +173,4 @@ export async function signInWithGoogle() {
     started = false;
     return e instanceof Error ? e : new Error('Google sign-in failed');
   }
-}
+   }
