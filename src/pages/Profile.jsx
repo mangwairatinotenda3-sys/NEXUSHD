@@ -11,7 +11,6 @@ import {
   Download,
   Eye,
   Flame,
-  KeyRound,
   ListPlus,
   LogOut,
   Pencil,
@@ -29,11 +28,10 @@ import Achievements, {
   levelFor,
   levelTitle,
 } from '../components/Achievements.jsx';
-import { AuthForm, NewPasswordScreen } from '../components/AuthForms.jsx';
+import { GoogleLogo, SignInScreen } from '../components/AuthForms.jsx';
 import {
-  ChangePasswordSheet,
   DeleteAccountSheet,
-  EditNameSheet,
+  EditProfileSheet,
   PhotoSheet,
   SignOutSheet,
 } from '../components/AccountSheets.jsx';
@@ -102,16 +100,11 @@ export default function Profile() {
     user,
     profile,
     loading,
-    recovering,
     linkError,
-    signIn,
-    signUp,
+    signInWithGoogle,
     signOut,
-    resendConfirmation,
-    requestPasswordReset,
-    setPassword,
-    cancelRecovery,
-    updateUsername,
+    checkUsername,
+    updateProfile,
     uploadAvatar,
     removeAvatar,
     deleteAccount,
@@ -121,7 +114,7 @@ export default function Profile() {
   const watched = useWatched();
   const myLists = useMyLists();
   const { stats, loading: statsLoading } = useStats();
-  const [sheet, setSheet] = useState(null); // 'name' | 'photo' | 'password' | 'delete' | 'signout'
+  const [sheet, setSheet] = useState(null); // 'name' | 'photo' | 'delete' | 'signout'
   const [viewer, setViewer] = useState(false);
   const [farewell, setFarewell] = useState('');
   const [toast, setToast] = useState('');
@@ -164,24 +157,12 @@ export default function Profile() {
 
   if (loading) return <ProfileSkeleton gear={gear} />;
 
-  if (user && recovering) {
-    return (
-      <div className="page">
-        <Header title="Profile" right={gear} />
-        <NewPasswordScreen onSave={setPassword} onCancel={cancelRecovery} />
-      </div>
-    );
-  }
-
   if (!user) {
     return (
       <div className="page">
         <Header title="Profile" right={gear} />
-        <AuthForm
-          signIn={signIn}
-          signUp={signUp}
-          resendConfirmation={resendConfirmation}
-          requestPasswordReset={requestPasswordReset}
+        <SignInScreen
+          onGoogle={signInWithGoogle}
           initialInfo={farewell}
           initialError={linkError}
         />
@@ -189,10 +170,16 @@ export default function Profile() {
     );
   }
 
-  const name = profile?.username || user.user_metadata?.username || user.email.split('@')[0];
+  const handle = profile?.username || '';
+  const name =
+    profile?.display_name ||
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    handle ||
+    user.email.split('@')[0];
+  const bio = profile?.bio || '';
   const initial = name.charAt(0).toUpperCase();
   const avatarUrl = profile?.avatar_url || '';
-  const verified = Boolean(user.email_confirmed_at);
   const memberSince = user.created_at
     ? new Date(user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     : '';
@@ -246,13 +233,15 @@ export default function Profile() {
 
         <div className="profile-name">
           <span>{name}</span>
-          <button className="icon-btn small" onClick={() => setSheet('name')} aria-label="Edit username">
+          <button className="icon-btn small" onClick={() => setSheet('name')} aria-label="Edit profile">
             <Pencil size={16} />
           </button>
         </div>
+        {handle && <div className="profile-handle">@{handle}</div>}
+        {bio && <div className="profile-bio">{bio}</div>}
         <div className="profile-email">
           {user.email}
-          {verified && <BadgeCheck size={15} className="pf-verified" aria-label="Email confirmed" />}
+          <BadgeCheck size={15} className="pf-verified" aria-label="Signed in with Google" />
         </div>
 
         <div className="pf-level">
@@ -280,6 +269,9 @@ export default function Profile() {
               <Flame size={13} /> {stats.streak.current}-day streak
             </span>
           )}
+          <span className="pf-chip">
+            <GoogleLogo size={13} /> Google
+          </span>
           {memberSince && (
             <span className="pf-chip">
               <Calendar size={13} /> Member since {memberSince}
@@ -348,18 +340,13 @@ export default function Profile() {
       <div className="card">
         <button className="row" onClick={() => setSheet('name')}>
           <Pencil size={22} />
-          <span className="row-label">Edit username</span>
-          <span className="count pf-value">{name}</span>
+          <span className="row-label">Edit profile</span>
+          <span className="count pf-value">{handle ? `@${handle}` : name}</span>
           <ChevronRight size={18} className="muted" />
         </button>
         <button className="row" onClick={() => setSheet('photo')}>
           <Camera size={22} />
           <span className="row-label">Profile photo</span>
-          <ChevronRight size={18} className="muted" />
-        </button>
-        <button className="row" onClick={() => setSheet('password')}>
-          <KeyRound size={22} />
-          <span className="row-label">Change password</span>
           <ChevronRight size={18} className="muted" />
         </button>
         <button className="row" onClick={() => openWelcome('invite')}>
@@ -393,10 +380,12 @@ export default function Profile() {
 
       {sheet === 'name' &&
         layer(
-          <EditNameSheet
-            current={name}
-            onSave={updateUsername}
-            onClose={close('Username updated')}
+          <EditProfileSheet
+            profile={profile}
+            fallbackName={name}
+            onCheck={checkUsername}
+            onSave={updateProfile}
+            onClose={close('Profile updated')}
           />
         )}
 
@@ -411,9 +400,6 @@ export default function Profile() {
           />
         )}
 
-      {sheet === 'password' &&
-        layer(<ChangePasswordSheet onSave={setPassword} onClose={close('Password changed')} />)}
-
       {sheet === 'signout' && layer(<SignOutSheet onConfirm={doSignOut} onClose={close()} />)}
 
       {sheet === 'delete' && layer(<DeleteAccountSheet onDelete={doDelete} onClose={close()} />)}
@@ -421,4 +407,4 @@ export default function Profile() {
       {toast && layer(<div className="toast">{toast}</div>)}
     </div>
   );
-        }
+  }
