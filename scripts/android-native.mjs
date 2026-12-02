@@ -6,6 +6,8 @@
      progress notification keeps NexusHD running while films download
    - push notifications: copies google-services.json (from the Firebase console)
      into the Android project and sets the default icon and channel
+   - app permissions: a tiny plugin ("AppSettings") that opens the phone's notification
+     settings for NexusHD, used by Settings > Permissions
    - the app opens in portrait on phones
    Run from the repository folder: node scripts/android-native.mjs */
 import fs from 'node:fs';
@@ -271,6 +273,55 @@ public class DownloadServicePlugin extends Plugin {
 }
 `;
 
+const settingsPlugin = `package ${pkg};
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+/* Opens the phone's own settings for NexusHD, so a blocked permission can be turned back on. */
+@CapacitorPlugin(name = "AppSettings")
+public class AppSettingsPlugin extends Plugin {
+    private void launch(PluginCall call, Intent intent) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open the settings");
+        }
+    }
+
+    private Intent detailsIntent() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+        intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+        return intent;
+    }
+
+    @PluginMethod
+    public void openNotifications(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            launch(call, intent);
+        } else {
+            launch(call, detailsIntent());
+        }
+    }
+
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        launch(call, detailsIntent());
+    }
+}
+`;
+
 const activity = `package ${pkg};
 
 import android.content.res.Configuration;
@@ -285,6 +336,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(PipPlugin.class);
         registerPlugin(DownloadServicePlugin.class);
+        registerPlugin(AppSettingsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -339,8 +391,9 @@ public class MainActivity extends BridgeActivity {
 fs.writeFileSync(path.join(path.dirname(mainActivity), 'PipPlugin.java'), plugin);
 fs.writeFileSync(path.join(path.dirname(mainActivity), 'DownloadService.java'), service);
 fs.writeFileSync(path.join(path.dirname(mainActivity), 'DownloadServicePlugin.java'), servicePlugin);
+fs.writeFileSync(path.join(path.dirname(mainActivity), 'AppSettingsPlugin.java'), settingsPlugin);
 fs.writeFileSync(mainActivity, activity);
-console.log('Wrote PipPlugin, DownloadService, DownloadServicePlugin and MainActivity in package', pkg);
+console.log('Wrote PipPlugin, DownloadService, DownloadServicePlugin, AppSettingsPlugin and MainActivity in package', pkg);
 
 // the manifest: allow the small window, start in portrait
 const manifestFile = path.join(root, 'AndroidManifest.xml');
