@@ -4,14 +4,7 @@ import Header from '../components/Header.jsx';
 import { FEEDBACK_EMAIL } from '../services/feedback.js';
 import '../styles/legal.css';
 
-const UPDATED = '14 November 2026';
-const ISSUES = 'https://github.com/mangwairatinotenda3-sys/NEXUSHD/issues';
-
-const External = ({ href, children }) => (
-  <a href={href} target="_blank" rel="noopener noreferrer">
-    {children}
-  </a>
-);
+const UPDATED = '2 December 2026';
 
 function Privacy() {
   return (
@@ -24,13 +17,20 @@ function Privacy() {
 
       <h2>1. What the app keeps</h2>
       <p>
-        <b>If you create an account:</b> your email address, a username and your password. Your
-        password is stored in a scrambled form by our account provider, so nobody at NexusHD can
-        read it. You can also add a profile picture.
+        <b>If you sign in with Google:</b> the name, email address and profile photo of your Google
+        account, which we use to create your NexusHD profile. We never receive your Google
+        password. You can then choose a display name, a @username and a short bio, and change your
+        profile picture. Your display name, @username, bio and picture are your public profile.
       </p>
       <p>
         <b>Your list:</b> the titles you save are stored with your account so they follow you to
         other devices. If you do not sign in, your list stays on your phone only.
+      </p>
+      <p>
+        <b>Notifications (Android app):</b> if you switch Notifications on, a random address for
+        your phone is stored with the app version and, if you are signed in, your account id. It is
+        only used to send you the movie notifications you chose. Turn Notifications off in Settings
+        and it is deleted.
       </p>
       <p>
         <b>Only on your phone:</b> your theme and notification choice, recent searches, recently
@@ -42,37 +42,21 @@ function Privacy() {
         contains no advertising or analytics code.
       </p>
 
-      <h2>2. Other services the app talks to</h2>
-      <p>To work, the app connects to a few services. Each one follows its own privacy policy.</p>
-      <ul>
-        <li>
-          <b>Supabase</b> keeps accounts, saved lists and profile pictures. It also passes our
-          requests to TMDB, so TMDB does not see your device.
-        </li>
-        <li>
-          <b>TMDB</b> provides movie and series information. This product uses the TMDB API but is
-          not endorsed or certified by TMDB.
-        </li>
-        <li>
-          <b>YouTube</b> plays trailers. YouTube may collect data when a trailer plays.
-        </li>
-        <li>
-          <b>Internet Archive</b> provides the Free Films, their posters and subtitles. It can see
-          your internet address and which film you open.
-        </li>
-        <li>
-          <b>GitHub</b> hosts the website and the app downloads, and answers the "check for
-          updates" request. It can see your internet address.
-        </li>
-        <li>
-          <b>Google Fonts</b> supplies the app's text font.
-        </li>
-      </ul>
+      <h2>2. Other services</h2>
+      <p>
+        To work, the app uses a few outside services: one for movie and series information, one
+        for trailers, one for the free public domain films, one for notifications and one for the
+        app's text font. They can see your internet address when the app asks them for something,
+        and each follows its own privacy policy. Signing in with Google is handled by Google, and
+        you can stop NexusHD using your Google details at any time by deleting your account.
+      </p>
 
       <h2>3. Notifications</h2>
       <p>
-        Alerts, for example when a download finishes, are created by the app on your phone. There
-        is no push-notification server. You can turn them off in Settings.
+        Some alerts, such as a finished download or a Coming soon reminder, are created by the app
+        on your phone. Movie notifications (a trending film, a film in your My List coming out
+        today, and a weekly Coming soon pick) are sent from our server and contain no personal
+        information. You can turn all notifications, or each kind, off in Settings.
       </p>
 
       <h2>4. Keeping and deleting your information</h2>
@@ -91,8 +75,8 @@ function Privacy() {
 
       <h2>6. Security</h2>
       <p>
-        Connections are encrypted (HTTPS). No service is perfectly secure, so please use a strong
-        password that you do not use anywhere else.
+        Connections are encrypted (HTTPS). No service is perfectly secure, so please keep your
+        Google account secure and turn on 2-step verification.
       </p>
 
       <h2>7. Changes</h2>
@@ -104,8 +88,7 @@ function Privacy() {
       <h2>8. Contact</h2>
       <p>
         Questions or requests about your information: email{' '}
-        <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>, or{' '}
-        <External href={ISSUES}>open an issue</External> on our project page.
+        <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>.
       </p>
     </>
   );
@@ -122,21 +105,22 @@ function Terms() {
       <h2>1. What NexusHD is</h2>
       <p>
         NexusHD is a discovery app for movies and series. Titles, pictures, ratings and trailers
-        come from other services such as TMDB and YouTube. NexusHD does not host videos itself and
-        does not offer paid or pirated films.
+        come from other services. NexusHD does not host videos itself and does not offer paid or
+        pirated films.
       </p>
 
       <h2>2. Using the app</h2>
       <ul>
         <li>You must be at least 13 years old.</li>
         <li>Use the app lawfully and do not try to disrupt it, attack it or misuse other people's accounts.</li>
-        <li>Keep your password private. You are responsible for what happens under your account.</li>
+        <li>Keep your Google account secure. You are responsible for what happens under your NexusHD account.</li>
+        <li>Pick a username that is not offensive and does not pretend to be someone else.</li>
       </ul>
 
       <h2>3. Free Films and copyright</h2>
       <p>
-        Free Films are hosted by the Internet Archive and tagged by their uploaders as public domain
-        or openly licensed. Copyright rules are different in every country, so a film that is free in
+        Free Films come from public archives and are tagged by their uploaders as public domain or
+        openly licensed. Copyright rules are different in every country, so a film that is free in
         one country may not be free in another. It is your responsibility to make sure a film is free
         to watch where you live.
       </p>
@@ -168,8 +152,7 @@ function Terms() {
       <h2>7. Rights holders</h2>
       <p>
         If you own the rights to a film and believe it should not be listed in the app, please{' '}
-        email <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a> (or{' '}
-        <External href={ISSUES}>open an issue</External>) with a link to the film, and we will
+        email <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a> with a link to the film, and we will
         remove it from the app promptly.
       </p>
 
@@ -181,8 +164,7 @@ function Terms() {
 
       <h2>9. Contact</h2>
       <p>
-        Email <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a> or{' '}
-        <External href={ISSUES}>open an issue</External> on our project page.
+        Email <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>.
       </p>
     </>
   );
@@ -233,4 +215,4 @@ export default function Legal() {
       </article>
     </div>
   );
-        }
+}
