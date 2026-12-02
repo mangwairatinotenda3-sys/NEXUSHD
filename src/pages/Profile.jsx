@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   BadgeCheck,
   Bookmark,
@@ -12,10 +12,8 @@ import {
   Eye,
   Flame,
   ListPlus,
-  LogOut,
   Pencil,
   Settings,
-  Trash2,
   UserPlus,
 } from 'lucide-react';
 import '../styles/account.css';
@@ -29,12 +27,7 @@ import Achievements, {
   levelTitle,
 } from '../components/Achievements.jsx';
 import { GoogleLogo, SignInScreen } from '../components/AuthForms.jsx';
-import {
-  DeleteAccountSheet,
-  EditProfileSheet,
-  PhotoSheet,
-  SignOutSheet,
-} from '../components/AccountSheets.jsx';
+import { EditProfileSheet, PhotoSheet } from '../components/AccountSheets.jsx';
 import useWatchlist from '../hooks/useWatchlist.js';
 import useDownloads from '../services/downloadManager.js';
 import { useMyLists, useWatched } from '../services/mylists.js';
@@ -96,27 +89,29 @@ function ProfileSkeleton({ gear }) {
 
 export default function Profile() {
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     user,
     profile,
     loading,
     linkError,
     signInWithGoogle,
-    signOut,
     checkUsername,
     updateProfile,
     uploadAvatar,
     removeAvatar,
-    deleteAccount,
   } = useAuth();
   const { items: watchlist } = useWatchlist();
   const downloads = useDownloads();
   const watched = useWatched();
   const myLists = useMyLists();
   const { stats, loading: statsLoading } = useStats();
-  const [sheet, setSheet] = useState(null); // 'name' | 'photo' | 'delete' | 'signout'
+  const [sheet, setSheet] = useState(null); // 'name' | 'photo'
   const [viewer, setViewer] = useState(false);
-  const [farewell, setFarewell] = useState('');
+  // set by Settings after an account is deleted
+  const farewell = location.state?.farewell
+    ? 'Your account was deleted. You can create a new one any time.'
+    : '';
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
 
@@ -184,17 +179,6 @@ export default function Profile() {
     ? new Date(user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     : '';
   const level = levelFor(stats);
-
-  const doSignOut = async () => {
-    await signOut();
-    setSheet(null);
-  };
-
-  const doDelete = async () => {
-    const err = await deleteAccount();
-    if (!err) setFarewell('Your account was deleted. You can create a new one any time.');
-    return err;
-  };
 
   const close = (message) => (done) => {
     setSheet(null);
@@ -356,15 +340,6 @@ export default function Profile() {
         </button>
       </div>
 
-      <div className="profile-actions">
-        <button className="pf-signout" onClick={() => setSheet('signout')}>
-          <LogOut size={19} /> Sign out
-        </button>
-        <button className="pf-delete" onClick={() => setSheet('delete')}>
-          <Trash2 size={16} /> Delete account
-        </button>
-      </div>
-
       {viewer &&
         layer(
           <AvatarViewer
@@ -399,10 +374,6 @@ export default function Profile() {
             onClose={close('Profile photo updated')}
           />
         )}
-
-      {sheet === 'signout' && layer(<SignOutSheet onConfirm={doSignOut} onClose={close()} />)}
-
-      {sheet === 'delete' && layer(<DeleteAccountSheet onDelete={doDelete} onClose={close()} />)}
 
       {toast && layer(<div className="toast">{toast}</div>)}
     </div>
