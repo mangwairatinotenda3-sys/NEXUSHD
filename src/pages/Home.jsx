@@ -16,6 +16,7 @@ import '../styles/home.css';
 import '../styles/homefeed.css';
 import '../styles/free.css';
 import '../styles/soon.css';
+import '../styles/homebar.css';
 
 const GAP = 12;
 
@@ -171,6 +172,8 @@ export default function Home() {
   const [dir, setDir] = useState('right');
   const tabsRef = useRef(null);
   const swipe = useRef(null);
+  const [stuck, setStuck] = useState(false); // the page has scrolled: the bar gets an edge and a shadow
+  const [compact, setCompact] = useState(false); // scrolling down: the search bar tucks away
 
   const trending = useMovies(() => tmdb.trending());
   const popular = useMovies(() => tmdb.popular());
@@ -193,6 +196,7 @@ export default function Home() {
   const heroMovies = (heroSource.data?.results || []).filter((m) => m.backdrop_path).slice(0, 5);
   const showMovies = tab !== 'tv';
   const showSeries = tab !== 'movie';
+  const showSearch = tab !== 'free' && tab !== 'soon';
   const failed = trending.error && popular.error && topRated.error;
 
   const open = (item) =>
@@ -202,7 +206,10 @@ export default function Home() {
     open(item);
   };
   const setTab = (next) => {
-    if (next === tab) return;
+    if (next === tab) {
+      toTop(); // tapping the tab you are on goes back to the top
+      return;
+    }
     setDir(TABS.findIndex((t) => t.id === next) < TABS.findIndex((t) => t.id === tab) ? 'left' : 'right');
     setTabState(next);
     if (next === 'tv') setGenreId(null);
@@ -213,6 +220,35 @@ export default function Home() {
     }
     document.querySelector('.app-content')?.scrollTo(0, 0);
   };
+
+  // The top bar stays on screen. Scrolling down tucks the search bar away and shows a small
+  // search button instead; scrolling up brings it back.
+  useEffect(() => {
+    const scroller = document.querySelector('.app-content');
+    if (!scroller) return undefined;
+    let last = scroller.scrollTop;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = Math.max(0, scroller.scrollTop);
+      setStuck(y > 4);
+      if (y < 90) setCompact(false);
+      else if (y - last > 8) setCompact(true);
+      else if (last - y > 8) setCompact(false);
+      if (Math.abs(y - last) > 8 || y < 90) last = y;
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const toTop = () => document.querySelector('.app-content')?.scrollTo({ top: 0, behavior: 'smooth' });
 
   // keep the chosen tab in view in the tab strip
   useEffect(() => {
@@ -253,47 +289,68 @@ export default function Home() {
 
   return (
     <div className="page">
-      <header className="home-header">
-        <div className="home-brand">
-          <BrandMark size={30} />
-          <span>
-            NEXUS<span className="accent">HD</span>
-          </span>
-        </div>
-        <div className="home-actions">
-          <button
-            className="icon-btn home-bell"
-            onClick={() => navigate('/soon')}
-            aria-label="Coming soon and reminders"
-          >
-            <Bell size={24} />
-            {reminders.waiting.length > 0 && <span className="home-dot" />}
+      <div className={`home-top ${stuck ? 'stuck' : ''} ${compact ? 'compact' : ''}`}>
+        <header className="home-header">
+          <button type="button" className="home-brand" onClick={toTop} aria-label="NexusHD, back to top">
+            <BrandMark size={30} />
+            <span>
+              NEXUS<span className="accent">HD</span>
+            </span>
           </button>
-          <button className="icon-btn" onClick={() => navigate('/downloads')} aria-label="Downloads">
-            <Download size={24} />
-          </button>
-        </div>
-      </header>
+          <div className="home-actions">
+            {showSearch && (
+              <button
+                className="icon-btn home-mini-search"
+                onClick={() => navigate('/search')}
+                aria-label="Search"
+                tabIndex={compact ? 0 : -1}
+              >
+                <Search size={22} />
+              </button>
+            )}
+            <button
+              className="icon-btn home-bell"
+              onClick={() => navigate('/soon')}
+              aria-label="Coming soon and reminders"
+            >
+              <Bell size={24} />
+              {reminders.waiting.length > 0 && <span className="home-dot" />}
+            </button>
+            <button className="icon-btn" onClick={() => navigate('/downloads')} aria-label="Downloads">
+              <Download size={24} />
+            </button>
+          </div>
+        </header>
 
-      {tab !== 'free' && tab !== 'soon' && (
-        <button className="home-search" onClick={() => navigate('/search')} aria-label="Search">
-          <Search size={19} />
-          <span>Search movies, series and more</span>
-        </button>
-      )}
+        {showSearch && (
+          <div className="home-search-wrap" aria-hidden={compact}>
+            <div>
+              <button
+                className="home-search"
+                onClick={() => navigate('/search')}
+                aria-label="Search"
+                tabIndex={compact ? -1 : 0}
+              >
+                <Search size={19} />
+                <span>Search movies, series and more</span>
+              </button>
+            </div>
+          </div>
+        )}
 
-      <div className="home-tabs" role="tablist" aria-label="Browse" ref={tabsRef}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            className={tab === t.id ? 'on' : ''}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
+        <div className="home-tabs" role="tablist" aria-label="Browse" ref={tabsRef}>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={tab === t.id}
+              className={tab === t.id ? 'on' : ''}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="home-body" onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
@@ -443,4 +500,4 @@ export default function Home() {
       </div>
     </div>
   );
-  }
+}
