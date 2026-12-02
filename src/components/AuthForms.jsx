@@ -1,97 +1,54 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Lock,
-  Mail,
-  User,
-} from 'lucide-react';
+import { AlertCircle, Bookmark, CheckCircle2, Star, Trophy } from 'lucide-react';
 import BrandMark from './BrandMark.jsx';
+import { onGoogleStatus } from '../services/googleAuth.js';
 import '../styles/profile.css';
+import '../styles/google-auth.css';
 
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export const NAME_RE = /^[A-Za-z0-9_]{3,20}$/;
-export const NAME_HINT = '3–20 letters, numbers or underscores';
+/* Usernames work like on TikTok: lowercase letters, numbers, underscores and
+   periods, 3 to 24 characters. The server checks the same rules. */
+export const NAME_MAX = 24;
+export const NAME_HINT = '3–24 letters, numbers, underscores or periods';
 
-const LAST_EMAIL_KEY = 'nexushd:last-email';
 const NO_CONNECTION = 'No connection. Check your internet and try again.';
-
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
-const readLastEmail = () => {
-  try {
-    return window.localStorage.getItem(LAST_EMAIL_KEY) || '';
-  } catch {
-    return '';
-  }
-};
+/* What the person typed, made into a username (no @, no capitals, no spaces) */
+export const cleanUsername = (value) =>
+  String(value || '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase();
 
-const saveLastEmail = (email) => {
-  try {
-    window.localStorage.setItem(LAST_EMAIL_KEY, email);
-  } catch {
-    /* storage unavailable */
-  }
-};
+/* '' when the username follows the rules, otherwise what is wrong with it */
+export function usernameProblem(name) {
+  if (name.length < 3) return 'Use at least 3 characters';
+  if (name.length > NAME_MAX) return `Use at most ${NAME_MAX} characters`;
+  if (!/^[a-z0-9_.]+$/.test(name)) return 'Only letters, numbers, underscores and periods';
+  if (name.startsWith('.') || name.endsWith('.')) return 'A username cannot start or end with a period';
+  if (name.includes('..')) return 'No two periods in a row';
+  return '';
+}
 
-/* Turns an error from the server into a sentence a person can act on */
+/* Turns an error into a sentence a person can act on */
 export function friendlyError(error) {
-  const msg = (error?.message || '').toLowerCase();
+  const text = typeof error === 'string' ? error : error?.message || '';
+  const msg = text.toLowerCase();
   if (error?.code === '23505' || msg.includes('duplicate key') || msg.includes('already taken'))
     return 'That username is taken. Try another one.';
   if (msg.includes('database error'))
-    return 'We could not create this account. That username may already be taken, so try another one.';
-  if (msg.includes('invalid login')) return 'Wrong email or password.';
-  if (msg.includes('already registered') || msg.includes('already been registered'))
-    return 'An account with this email already exists. Try signing in.';
-  if (msg.includes('email not confirmed')) return 'Please confirm your email first, then sign in.';
-  if (msg.includes('security purposes'))
-    return 'Please wait a minute before asking for another email.';
+    return 'We could not create your account. Please try again in a moment.';
+  if (msg.includes('provider is not enabled') || msg.includes('unsupported provider'))
+    return 'Google sign-in is not switched on yet.';
   if (msg.includes('rate limit') || msg.includes('too many'))
     return 'Too many attempts. Please wait a moment and try again.';
-  if (msg.includes('token') || msg.includes('otp') || msg.includes('expired'))
-    return 'This link has expired. Ask for a new one.';
-  if (msg.includes('different from'))
-    return 'Choose a password you are not using already.';
   if (msg.includes('network') || msg.includes('fetch') || msg.includes('failed to load'))
     return NO_CONNECTION;
-  if (msg.includes('password') && error?.message) return error.message;
   return 'Something went wrong. Please try again.';
 }
 
-/* How strong a password is: 1 (weak) to 4 (strong) */
-export function passwordStrength(pw) {
-  if (!pw) return { score: 0, label: '' };
-  if (pw.length < 6) return { score: 1, label: 'Too short' };
-  let points = 1;
-  if (pw.length >= 10) points += 1;
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) points += 1;
-  if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) points += 1;
-  const score = Math.min(4, points);
-  return { score, label: ['', 'Weak', 'Okay', 'Good', 'Strong'][score] };
-}
-
-export function PasswordStrength({ value }) {
-  const { score, label } = passwordStrength(value);
-  if (!value) return null;
-  return (
-    <div className={`pw-meter s${score}`} aria-live="polite">
-      <div className="pw-bars" aria-hidden="true">
-        {[1, 2, 3, 4].map((n) => (
-          <span key={n} className={n <= score ? 'on' : ''} />
-        ))}
-      </div>
-      <span className="pw-label">{label}</span>
-    </div>
-  );
-}
-
-export function Field({ label, icon: Icon, error, right, ...inputProps }) {
+export function Field({ label, icon: Icon, error, right, hint, ...inputProps }) {
   return (
     <div className="field">
       <div className="field-label">{label}</div>
@@ -100,449 +57,147 @@ export function Field({ label, icon: Icon, error, right, ...inputProps }) {
         <input aria-label={label} {...inputProps} />
         {right}
       </div>
-      {error && <div className="field-hint">{error}</div>}
+      {error ? <div className="field-hint">{error}</div> : hint || null}
     </div>
   );
 }
 
-export function PasswordToggle({ shown, onToggle }) {
+/* The four-colour Google "G" */
+export function GoogleLogo({ size = 20 }) {
   return (
-    <button
-      type="button"
-      className="pw-toggle"
-      onClick={onToggle}
-      aria-label={shown ? 'Hide password' : 'Show password'}
-    >
-      {shown ? <EyeOff size={19} /> : <Eye size={19} />}
-    </button>
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
   );
 }
 
-/* Cooldown so the same email is not requested over and over */
-function useCooldown() {
-  const [left, setLeft] = useState(0);
-  useEffect(() => {
-    if (left <= 0) return undefined;
-    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left]);
-  return [left, setLeft];
-}
+/* ---------- Sign in ---------- */
 
-/* ---------- Forgot password (emails a reset link) ---------- */
-
-function ForgotForm({ initialEmail, onBack, requestPasswordReset }) {
-  const [sent, setSent] = useState(false);
-  const [email, setEmail] = useState(initialEmail);
-  const [error, setError] = useState('');
-  const [formError, setFormError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [cooldown, setCooldown] = useCooldown();
-
-  const send = async (e) => {
-    e?.preventDefault();
-    if (busy || cooldown > 0) return;
-    setFormError('');
-    if (!EMAIL_RE.test(email.trim())) {
-      setError('Enter a valid email address');
-      return;
-    }
-    setError('');
-    if (offline()) {
-      setFormError(NO_CONNECTION);
-      return;
-    }
-    setBusy(true);
-    const err = await requestPasswordReset(email.trim());
-    setBusy(false);
-    if (err) {
-      setFormError(friendlyError(err));
-      return;
-    }
-    setCooldown(45);
-    setSent(true);
-  };
-
-  return (
-    <div className="auth-wrap">
-      <button type="button" className="auth-back" onClick={onBack}>
-        <ArrowLeft size={18} /> Back to sign in
-      </button>
-
-      <div className="auth-brand">
-        <div className="auth-icon">{sent ? <Mail size={28} /> : <KeyRound size={28} />}</div>
-        <h2>{sent ? 'Check your email' : 'Forgot your password?'}</h2>
-        <p>
-          {sent
-            ? `We sent a link to ${email.trim()}. Open it on this phone and you can choose a new password. Check your spam folder if it does not arrive.`
-            : 'Enter your email and we will send you a link to set a new password.'}
-        </p>
-      </div>
-
-      {formError && (
-        <div className="form-error" role="alert">
-          <AlertCircle size={18} />
-          <span>{formError}</span>
-        </div>
-      )}
-
-      {sent ? (
-        <>
-          <button
-            type="button"
-            className="btn-primary auth-submit"
-            onClick={send}
-            disabled={busy || cooldown > 0}
-          >
-            {busy ? 'Sending…' : cooldown > 0 ? `Send another email in ${cooldown}s` : 'Send another email'}
-          </button>
-          <button type="button" className="auth-link center" onClick={onBack}>
-            Back to sign in
-          </button>
-        </>
-      ) : (
-        <form onSubmit={send} noValidate>
-          <Field
-            label="Email"
-            icon={Mail}
-            error={error}
-            type="email"
-            inputMode="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoFocus
-          />
-          <button className="btn-primary auth-submit" type="submit" disabled={busy}>
-            {busy ? 'Sending…' : 'Send reset link'}
-          </button>
-        </form>
-      )}
-    </div>
-  );
-}
-
-/* ---------- Sign in / create account ---------- */
-
-export function AuthForm({
-  signIn,
-  signUp,
-  resendConfirmation,
-  requestPasswordReset,
-  initialInfo,
-  initialError,
-}) {
+export function SignInScreen({ onGoogle, initialInfo, initialError }) {
   const navigate = useNavigate();
-  const [mode, setMode] = useState('signin');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState(readLastEmail);
-  const [password, setPassword] = useState('');
-  const [showPw, setShowPw] = useState(false);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState(initialError || '');
-  const [info, setInfo] = useState(initialInfo || '');
-  const [needsConfirm, setNeedsConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [cooldown, setCooldown] = useCooldown();
+  const [error, setError] = useState(initialError || '');
+  const [info, setInfo] = useState(initialInfo || '');
 
-  // the message after deleting an account arrives just after this form appears
+  // the message after deleting an account, or a sign-in that failed while the app was opening
   useEffect(() => {
     if (initialInfo) setInfo(initialInfo);
   }, [initialInfo]);
+  useEffect(() => {
+    if (initialError) setError(initialError);
+  }, [initialError]);
 
-  const switchMode = (next) => {
-    setMode(next);
-    setErrors({});
-    setFormError('');
-    setInfo('');
-    setNeedsConfirm(false);
-  };
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (busy) return;
-    setFormError('');
-    setInfo('');
-    setNeedsConfirm(false);
-
-    const next = {};
-    if (mode === 'signup' && !NAME_RE.test(username.trim())) next.username = NAME_HINT;
-    if (!EMAIL_RE.test(email.trim())) next.email = 'Enter a valid email address';
-    if (password.length < 6) next.password = 'At least 6 characters';
-    setErrors(next);
-    if (Object.keys(next).length) return;
-
-    if (offline()) {
-      setFormError(NO_CONNECTION);
-      return;
-    }
-
-    setBusy(true);
-    try {
-      if (mode === 'signin') {
-        const { error } = await signIn(email.trim(), password);
-        if (error) {
-          setFormError(friendlyError(error));
-          if ((error.message || '').toLowerCase().includes('not confirmed')) setNeedsConfirm(true);
+  // the sign-in happens in the browser: follow what it reports
+  useEffect(
+    () =>
+      onGoogleStatus(({ status, message }) => {
+        if (status === 'working') {
+          setBusy(true);
+          setError('');
+        } else if (status === 'error') {
+          setBusy(false);
+          setError(message || 'Google sign-in did not finish. Please try again.');
         } else {
-          saveLastEmail(email.trim());
+          setBusy(false);
         }
-      } else {
-        const { data, error } = await signUp(email.trim(), password, username.trim());
-        if (error) {
-          setFormError(friendlyError(error));
-        } else if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          // the server answers like this when the email already has an account
-          setFormError('An account with this email already exists. Try signing in.');
-        } else if (!data?.session) {
-          saveLastEmail(email.trim());
-          setInfo('Account created! Check your email to confirm it, then sign in.');
-          setMode('signin');
-          setNeedsConfirm(true);
-          setPassword('');
-        } else {
-          saveLastEmail(email.trim());
-        }
-      }
-    } catch (err) {
-      setFormError(friendlyError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const resend = async () => {
-    if (cooldown > 0) return;
-    if (!EMAIL_RE.test(email.trim())) {
-      setErrors({ email: 'Enter your email address first' });
-      return;
-    }
-    if (offline()) {
-      setFormError(NO_CONNECTION);
-      return;
-    }
-    const error = await resendConfirmation(email.trim());
-    if (error) {
-      setFormError(friendlyError(error));
-    } else {
-      setFormError('');
-      setInfo('Confirmation email sent. Check your inbox and spam folder.');
-      setCooldown(45);
-    }
-  };
-
-  if (mode === 'forgot') {
-    return (
-      <ForgotForm
-        initialEmail={email}
-        onBack={() => switchMode('signin')}
-        requestPasswordReset={requestPasswordReset}
-      />
-    );
-  }
-
-  return (
-    <div className="auth-wrap">
-      <div className="auth-brand">
-        <BrandMark size={56} />
-        <h2>Welcome to NexusHD</h2>
-        <p>Sign in to keep your lists, ratings and settings with your account.</p>
-      </div>
-
-      <div className="auth-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'signin'}
-          className={mode === 'signin' ? 'on' : ''}
-          onClick={() => switchMode('signin')}
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'signup'}
-          className={mode === 'signup' ? 'on' : ''}
-          onClick={() => switchMode('signup')}
-        >
-          Create account
-        </button>
-      </div>
-
-      <form onSubmit={submit} noValidate>
-        {info && (
-          <div className="form-info" role="status">
-            <CheckCircle2 size={18} />
-            <span>{info}</span>
-          </div>
-        )}
-        {formError && (
-          <div className="form-error" role="alert">
-            <AlertCircle size={18} />
-            <span>{formError}</span>
-          </div>
-        )}
-        {needsConfirm && (
-          <button
-            type="button"
-            className="auth-link"
-            style={{ marginBottom: 14 }}
-            onClick={resend}
-            disabled={cooldown > 0}
-          >
-            {cooldown > 0 ? `Resend confirmation email in ${cooldown}s` : 'Resend confirmation email'}
-          </button>
-        )}
-
-        {mode === 'signup' && (
-          <Field
-            label="Username"
-            icon={User}
-            error={errors.username}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder="movie_lover"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-        )}
-        <Field
-          label="Email"
-          icon={Mail}
-          error={errors.email}
-          type="email"
-          inputMode="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
-          autoComplete="email"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-        />
-        <Field
-          label="Password"
-          icon={Lock}
-          error={errors.password}
-          type={showPw ? 'text' : 'password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 6 characters"
-          autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-          right={<PasswordToggle shown={showPw} onToggle={() => setShowPw(!showPw)} />}
-        />
-        {mode === 'signup' && <PasswordStrength value={password} />}
-
-        {mode === 'signin' && (
-          <button type="button" className="auth-link right" onClick={() => switchMode('forgot')}>
-            Forgot password?
-          </button>
-        )}
-
-        <button className="btn-primary auth-submit" type="submit" disabled={busy}>
-          {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
-        </button>
-
-        {mode === 'signup' && (
-          <p className="auth-legal">
-            By creating an account you agree to the{' '}
-            <button type="button" onClick={() => navigate('/legal/terms')}>
-              Terms of Use
-            </button>{' '}
-            and{' '}
-            <button type="button" onClick={() => navigate('/legal/privacy')}>
-              Privacy Policy
-            </button>
-            .
-          </p>
-        )}
-      </form>
-    </div>
+      }),
+    []
   );
-}
 
-/* ---------- New password (from the reset link) ---------- */
+  // coming back with the Back button after Google: the button works again
+  useEffect(() => {
+    const show = (e) => e.persisted && setBusy(false);
+    window.addEventListener('pageshow', show);
+    return () => window.removeEventListener('pageshow', show);
+  }, []);
 
-export function NewPasswordScreen({ onSave, onCancel }) {
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [showPw, setShowPw] = useState(false);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
+  const go = async () => {
     if (busy) return;
-    setFormError('');
-    const next = {};
-    if (password.length < 6) next.password = 'At least 6 characters';
-    if (confirm !== password) next.confirm = 'The passwords do not match';
-    setErrors(next);
-    if (Object.keys(next).length) return;
+    setError('');
+    setInfo('');
     if (offline()) {
-      setFormError(NO_CONNECTION);
+      setError(NO_CONNECTION);
       return;
     }
     setBusy(true);
-    const error = await onSave(password);
-    setBusy(false);
-    if (error) setFormError(friendlyError(error));
+    const err = await onGoogle();
+    if (err) {
+      setBusy(false);
+      setError(friendlyError(err));
+    }
   };
 
   return (
-    <div className="auth-wrap">
-      <div className="auth-brand">
-        <div className="auth-icon">
-          <KeyRound size={28} />
-        </div>
-        <h2>Set a new password</h2>
-        <p>Choose a new password for your NexusHD account.</p>
+    <div className="gs-wrap">
+      <div className="gs-brand">
+        <BrandMark size={64} />
+        <h2>Welcome to NexusHD</h2>
+        <p>Sign in with Google to keep your lists, ratings and progress on every phone.</p>
       </div>
-      <form onSubmit={submit} noValidate>
-        {formError && (
-          <div className="form-error" role="alert">
-            <AlertCircle size={18} />
-            <span>{formError}</span>
-          </div>
-        )}
-        <Field
-          label="New password"
-          icon={Lock}
-          error={errors.password}
-          type={showPw ? 'text' : 'password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 6 characters"
-          autoComplete="new-password"
-          autoFocus
-          right={<PasswordToggle shown={showPw} onToggle={() => setShowPw(!showPw)} />}
-        />
-        <PasswordStrength value={password} />
-        <Field
-          label="Confirm new password"
-          icon={Lock}
-          error={errors.confirm}
-          type={showPw ? 'text' : 'password'}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          placeholder="Type it again"
-          autoComplete="new-password"
-        />
-        <button className="btn-primary auth-submit" type="submit" disabled={busy}>
-          {busy ? 'Saving…' : 'Save new password'}
+
+      {info && (
+        <div className="form-info" role="status">
+          <CheckCircle2 size={18} />
+          <span>{info}</span>
+        </div>
+      )}
+      {error && (
+        <div className="form-error" role="alert">
+          <AlertCircle size={18} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <button type="button" className="gs-btn" onClick={go} disabled={busy}>
+        {busy ? <span className="gs-spin" aria-hidden="true" /> : <GoogleLogo />}
+        <span>{busy ? 'Waiting for Google…' : 'Continue with Google'}</span>
+      </button>
+
+      <ul className="gs-perks">
+        <li>
+          <Bookmark size={18} />
+          <span>Your list follows you to every device</span>
+        </li>
+        <li>
+          <Star size={18} />
+          <span>Ratings, notes and your own lists</span>
+        </li>
+        <li>
+          <Trophy size={18} />
+          <span>Levels and achievements as you watch</span>
+        </li>
+      </ul>
+
+      <p className="auth-legal">
+        By continuing you agree to the{' '}
+        <button type="button" onClick={() => navigate('/legal/terms')}>
+          Terms of Use
+        </button>{' '}
+        and{' '}
+        <button type="button" onClick={() => navigate('/legal/privacy')}>
+          Privacy Policy
         </button>
-        <button type="button" className="auth-link center" onClick={onCancel} disabled={busy}>
-          Cancel
-        </button>
-      </form>
+        .
+      </p>
+      <p className="gs-note">
+        NexusHD only receives your name, email address and photo from Google, never your Google
+        password. You can also use NexusHD without an account.
+      </p>
     </div>
   );
   }
