@@ -1,72 +1,46 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabaseClient.js';
+import { googleReady, signInWithGoogle, takeGoogleError } from '../services/googleAuth.js';
 
 const AuthContext = createContext(null);
 
-// Where emails send people back to (must also be listed in Supabase → Authentication → URL Configuration)
-const SITE_URL = 'https://mangwairatinotenda3-sys.github.io/NEXUSHD/';
 const AVATAR_BUCKET = 'avatars';
+const PROFILE_FIELDS = 'username, display_name, bio, avatar_url, username_changed_at';
+const BASIC_FIELDS = 'username, avatar_url';
 
-/* A password-reset email link brings the person back with a one-time token in
-   the address. It is read once, here, before the router starts, and the
-   address is cleaned so the token never stays in the history. */
-function readEmailLink() {
-  try {
-    const hash = window.location.hash || '';
-    if (!/access_token=|error_code=|error=/.test(hash)) return null;
-    const params = new URLSearchParams(hash.replace(/^#\/?/, ''));
-    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/profile`);
-    if (params.get('error') || params.get('error_code')) {
-      return { error: 'This link has expired or was already used. Ask for a new one.' };
-    }
-    if (params.get('access_token')) {
-      return {
-        type: params.get('type') || 'signup',
-        access_token: params.get('access_token'),
-        refresh_token: params.get('refresh_token') || '',
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+/* How long a username stays before it can be changed again (the server checks it too) */
+export const USERNAME_COOLDOWN_DAYS = 30;
+
+/* Days left before the username can change again (0 = it can be changed now) */
+export function cooldownLeft(profile) {
+  const at = profile?.username_changed_at ? new Date(profile.username_changed_at).getTime() : 0;
+  if (!at) return 0;
+  const left = at + USERNAME_COOLDOWN_DAYS * 86400000 - Date.now();
+  return left > 0 ? Math.ceil(left / 86400000) : 0;
 }
-
-const emailLink = readEmailLink();
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [recovering, setRecovering] = useState(emailLink?.type === 'recovery');
-  const [linkError, setLinkError] = useState(emailLink?.error || '');
+  const [linkError, setLinkError] = useState('');
 
   useEffect(() => {
     let active = true;
 
     const start = async () => {
-      // a confirmation or reset link: sign the person in with its token
-      if (emailLink?.access_token) {
-        const { error } = await supabase.auth.setSession({
-          access_token: emailLink.access_token,
-          refresh_token: emailLink.refresh_token,
-        });
-        if (error && active) {
-          setRecovering(false);
-          setLinkError('This link has expired or was already used. Ask for a new one.');
-        }
-      }
+      // coming back from Google on the web: finish the sign-in first
+      await googleReady;
       const { data } = await supabase.auth.getSession();
       if (!active) return;
+      setLinkError(takeGoogleError());
       setSession(data.session);
       setLoading(false);
     };
     start().catch(() => active && setLoading(false));
 
-    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
-      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
-      if (event === 'SIGNED_OUT') setRecovering(false);
     });
 
     return () => {
@@ -83,82 +57,48 @@ export function AuthProvider({ children }) {
       return undefined;
     }
     let active = true;
-    supabase
-      .from('profiles')
-      .select('username, avatar_url')
-      .eq('id', userId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (active) setProfile(data);
-      });
+    (async () => {
+      let { data, error } = await supabase
+        .from('profiles')
+        .select(PROFILE_FIELDS)
+        .eq('id', userId)
+        .maybeSingle();
+      // the new profile columns are not there yet: fall back to the basic ones
+      if (error) {
+        ({ data } = await supabase.from('profiles').select(BASIC_FIELDS).eq('id', userId).maybeSingle());
+      }
+      if (active) setProfile(data);
+    })();
     return () => {
       active = false;
     };
   }, [userId]);
 
-  const signIn = useCallback(
-    (email, password) => supabase.auth.signInWithPassword({ email, password }),
-    []
-  );
-
-  const signUp = useCallback(
-    (email, password, username) =>
-      supabase.auth.signUp({
-        email,
-        password,
-        options: { data: { username }, emailRedirectTo: SITE_URL },
-      }),
-    []
-  );
-
   const signOut = useCallback(() => supabase.auth.signOut(), []);
-
-  const resendConfirmation = useCallback(async (email) => {
-    const { error } = await supabase.auth.resend({
-      type: 'signup',
-      email,
-      options: { emailRedirectTo: SITE_URL },
-    });
-    return error || null;
-  }, []);
-
-  /* ---------- Forgot password ---------- */
-
-  const requestPasswordReset = useCallback(async (email) => {
-    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
-    return error || null;
-  }, []);
-
-  // For the 6-digit code in the reset email: checks the code, then sets the new password
-  const resetWithCode = useCallback(async (email, code, password) => {
-    const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' });
-    if (error) return error;
-    const { error: updateError } = await supabase.auth.updateUser({ password });
-    return updateError || null;
-  }, []);
-
-  // Used by the reset link, and by Change password when signed in
-  const setPassword = useCallback(async (password) => {
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) return error;
-    setRecovering(false);
-    return null;
-  }, []);
-
-  const cancelRecovery = useCallback(async () => {
-    setRecovering(false);
-    await supabase.auth.signOut();
-  }, []);
 
   /* ---------- Profile ---------- */
 
-  const updateUsername = useCallback(
-    async (username) => {
-      if (!userId) return new Error('Not signed in');
-      const { error } = await supabase.from('profiles').update({ username }).eq('id', userId);
-      if (error) return error;
-      setProfile((p) => ({ ...(p || {}), username }));
-      return null;
+  // 'ok' | 'taken' | 'invalid' | 'mine'
+  const checkUsername = useCallback(async (username) => {
+    const { data, error } = await supabase.rpc('check_username', { p_username: username });
+    if (error) return 'error';
+    return data || 'error';
+  }, []);
+
+  /* Saves the name, username and bio together. Returns { error, days }:
+     error is null, or 'taken' | 'invalid' | 'cooldown' | 'name_invalid' | 'bio_long' | 'network' */
+  const updateProfile = useCallback(
+    async ({ displayName, username, bio }) => {
+      if (!userId) return { error: 'signin' };
+      const { data, error } = await supabase.rpc('update_profile', {
+        p_display_name: displayName,
+        p_username: username,
+        p_bio: bio,
+      });
+      if (error || !data) return { error: 'network' };
+      if (!data.ok) return { error: data.error || 'network', days: data.days || 0 };
+      setProfile((p) => ({ ...(p || {}), ...data.profile }));
+      return { error: null };
     },
     [userId]
   );
@@ -217,17 +157,11 @@ export function AuthProvider({ children }) {
       user: session?.user ?? null,
       profile,
       loading,
-      recovering,
       linkError,
-      signIn,
-      signUp,
+      signInWithGoogle,
       signOut,
-      resendConfirmation,
-      requestPasswordReset,
-      resetWithCode,
-      setPassword,
-      cancelRecovery,
-      updateUsername,
+      checkUsername,
+      updateProfile,
       uploadAvatar,
       removeAvatar,
       deleteAccount,
@@ -236,17 +170,10 @@ export function AuthProvider({ children }) {
       session,
       profile,
       loading,
-      recovering,
       linkError,
-      signIn,
-      signUp,
       signOut,
-      resendConfirmation,
-      requestPasswordReset,
-      resetWithCode,
-      setPassword,
-      cancelRecovery,
-      updateUsername,
+      checkUsername,
+      updateProfile,
       uploadAvatar,
       removeAvatar,
       deleteAccount,
