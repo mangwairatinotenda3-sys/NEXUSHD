@@ -25,6 +25,7 @@ import {
   Trash2,
   BellRing,
   ExternalLink,
+  Video,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header.jsx';
@@ -48,6 +49,7 @@ import {
   permissionsSupported,
   requestNotifications,
 } from '../services/permissions.js';
+import { galleryAccess, galleryNative, requestGalleryAccess } from '../services/gallery.js';
 import { openWelcome } from '../services/welcome.js';
 import { APP_VERSION, BUILD, checkForUpdate, updatesSupported } from '../services/update.js';
 import '../styles/account.css';
@@ -104,6 +106,33 @@ export default function Settings() {
       stop();
     };
   }, []);
+
+  // the Videos permission is only asked for when you open Videos on this phone
+  const [videoAccess, setVideoAccess] = useState(galleryNative ? null : 'unsupported');
+  useEffect(() => {
+    if (!galleryNative) return undefined;
+    let off = false;
+    const check = () =>
+      galleryAccess().then((state) => {
+        if (!off) setVideoAccess(state);
+      });
+    check();
+    const stop = onReturn(check);
+    return () => {
+      off = true;
+      stop();
+    };
+  }, []);
+
+  const videoPermission = async () => {
+    if (videoAccess === 'prompt') {
+      const ok = await requestGalleryAccess();
+      setVideoAccess(ok ? 'granted' : 'prompt');
+      showToast(ok ? 'Videos are allowed' : 'Videos are off. You can allow them in your phone settings.');
+      return;
+    }
+    if (!(await openAppSettings())) showToast("Couldn't open the phone settings");
+  };
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
@@ -363,6 +392,16 @@ export default function Settings() {
                 <ChevronRight size={20} className="muted" />
               </button>
             )}
+            {videoAccess && videoAccess !== 'unsupported' && (
+              <button className="row" onClick={videoPermission}>
+                <Video size={22} />
+                <span className="row-label">Videos</span>
+                <span className="muted" style={videoAccess === 'granted' ? { color: '#34c759' } : undefined}>
+                  {videoAccess === 'granted' ? 'Allowed' : 'Not allowed'}
+                </span>
+                <ChevronRight size={20} className="muted" />
+              </button>
+            )}
             <button
               className="row"
               onClick={async () => {
@@ -374,8 +413,8 @@ export default function Settings() {
               <ChevronRight size={20} className="muted" />
             </button>
             <div className="about-panel">
-              NexusHD only uses Notifications, for movie alerts and download progress. It never asks for your
-              camera, location, contacts or microphone.
+              NexusHD uses Notifications for movie alerts and download progress, and Videos only when you open
+              Videos on this phone. It never asks for your camera, location, contacts or microphone.
             </div>
           </div>
         </>
@@ -482,4 +521,4 @@ export default function Settings() {
       {toast && <div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>}
     </div>
   );
-  }
+                                }
