@@ -5,7 +5,6 @@ import { FEEDBACK_EMAIL } from '../services/feedback.js';
 import '../styles/legal.css';
 
 const UPDATED = '2 December 2026';
-
 function Privacy() {
   return (
     <>
@@ -28,14 +27,20 @@ function Privacy() {
       </p>
       <p>
         <b>Notifications (Android app):</b> if you switch Notifications on, a random address for
-        your phone is stored with the app version and, if you are signed in, your account id. It is
-        only used to send you the movie notifications you chose. Turn Notifications off in Settings
-        and it is deleted.
+        your phone is stored with the app version and, if you are signed
+        in, your account id. It is only used to send you the movie notifications you chose. Turn
+        Notifications off in Settings and it is deleted.
       </p>
       <p>
         <b>Only on your phone:</b> your theme and notification choice, recent searches, recently
         viewed titles, where you stopped watching, and the films you download. This never leaves
         your device.
+      </p>
+      <p>
+        <b>Videos on your phone (Android app):</b> only if you open "Videos on this phone" and
+        allow it, NexusHD can see the videos in your gallery so it can list and play them. They are
+        never uploaded or shared. When you choose "Save to gallery" on a downloaded film, the film
+        is saved to the Movies folder of your phone.
       </p>
       <p>
         We do not collect your contacts, your location or your phone's advertising ID, and the app
@@ -215,4 +220,4 @@ export default function Legal() {
       </article>
     </div>
   );
-}
+                                 }
