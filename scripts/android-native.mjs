@@ -8,6 +8,8 @@
      into the Android project and sets the default icon and channel
    - app permissions: a tiny plugin ("AppSettings") that opens the phone's notification
      settings for NexusHD, used by Settings > Permissions
+   - gallery: a small plugin ("Gallery") that saves downloaded films into the phone's
+     Movies folder and lists the videos in the phone's gallery for Videos on this phone
    - the app opens in portrait on phones
    Run from the repository folder: node scripts/android-native.mjs */
 import fs from 'node:fs';
@@ -322,6 +324,231 @@ public class AppSettingsPlugin extends Plugin {
 }
 `;
 
+const galleryPlugin = `package ${pkg};
+
+import android.Manifest;
+import android.content.ContentUris;
+import android.content.ContentValues;
+import android.content.ContentResolver;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.util.Size;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/* The phone's gallery: lists its videos (with a picture for each) and saves films into
+   Movies/NexusHD. Saving needs no permission on Android 10 and newer; listing does. */
+@CapacitorPlugin(
+    name = "Gallery",
+    permissions = {
+        @Permission(alias = "videos", strings = { Manifest.permission.READ_MEDIA_VIDEO }),
+        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+    }
+)
+public class GalleryPlugin extends Plugin {
+    private final Map<String, OutputStream> streams = new HashMap<>();
+    private final Map<String, Uri> targets = new HashMap<>();
+
+    private String alias() {
+        return Build.VERSION.SDK_INT >= 33 ? "videos" : "storage";
+    }
+
+    private boolean granted() {
+        return getPermissionState(alias()) == PermissionState.GRANTED;
+    }
+
+    private JSObject accessResult() {
+        JSObject result = new JSObject();
+        result.put("granted", granted());
+        return result;
+    }
+
+    @PluginMethod
+    public void hasAccess(PluginCall call) {
+        call.resolve(accessResult());
+    }
+
+    @PluginMethod
+    public void requestAccess(PluginCall call) {
+        if (granted()) {
+            call.resolve(accessResult());
+        } else {
+            requestPermissionForAlias(alias(), call, "accessCallback");
+        }
+    }
+
+    @PermissionCallback
+    private void accessCallback(PluginCall call) {
+        call.resolve(accessResult());
+    }
+
+    private static String text(Cursor cursor, String column) {
+        int index = cursor.getColumnIndex(column);
+        return index < 0 || cursor.isNull(index) ? "" : cursor.getString(index);
+    }
+
+    private static long number(Cursor cursor, String column) {
+        int index = cursor.getColumnIndex(column);
+        return index < 0 || cursor.isNull(index) ? 0L : cursor.getLong(index);
+    }
+
+    @PluginMethod
+    public void list(PluginCall call) {
+        if (!granted()) {
+            call.reject("No access to the gallery");
+            return;
+        }
+        int limit = call.getInt("limit", 600);
+        JSArray items = new JSArray();
+        String[] columns = new String[] {
+            MediaStore.Video.Media._ID,
+            MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT,
+            MediaStore.Video.Media.BUCKET_DISPLAY_NAME
+        };
+        Cursor cursor = null;
+        try {
+            cursor = getContext().getContentResolver().query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                columns,
+                null,
+                null,
+                MediaStore.Video.Media.DATE_ADDED + " DESC"
+            );
+            while (cursor != null && cursor.moveToNext() && items.length() < limit) {
+                long id = number(cursor, MediaStore.Video.Media._ID);
+                Uri uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id);
+                JSObject item = new JSObject();
+                item.put("id", id);
+                item.put("uri", uri.toString());
+                item.put("name", text(cursor, MediaStore.Video.Media.DISPLAY_NAME));
+                item.put("duration", number(cursor, MediaStore.Video.Media.DURATION));
+                item.put("size", number(cursor, MediaStore.Video.Media.SIZE));
+                item.put("added", number(cursor, MediaStore.Video.Media.DATE_ADDED));
+                item.put("width", number(cursor, MediaStore.Video.Media.WIDTH));
+                item.put("height", number(cursor, MediaStore.Video.Media.HEIGHT));
+                item.put("folder", text(cursor, MediaStore.Video.Media.BUCKET_DISPLAY_NAME));
+                items.put(item);
+            }
+        } catch (Exception e) {
+            call.reject("Could not read the gallery");
+            return;
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        JSObject result = new JSObject();
+        result.put("items", items);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void thumbnail(PluginCall call) {
+        Long id = call.getLong("id");
+        if (id == null) {
+            call.reject("No video");
+            return;
+        }
+        ContentResolver resolver = getContext().getContentResolver();
+        Bitmap bitmap = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                Uri uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id);
+                bitmap = resolver.loadThumbnail(uri, new Size(360, 220), null);
+            } else {
+                bitmap = MediaStore.Video.Thumbnails.getThumbnail(
+                    resolver, id, MediaStore.Video.Thumbnails.MINI_KIND, null);
+            }
+        } catch (Exception e) {
+            bitmap = null;
+        }
+        if (bitmap == null) {
+            call.reject("No picture");
+            return;
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 72, out);
+        JSObject result = new JSObject();
+        result.put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void saveBegin(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 29) {
+            call.reject("Saving to the gallery needs Android 10 or newer");
+            return;
+        }
+        String name = call.getString("name", "NexusHD video.mp4");
+        String mime = call.getString("mime", "video/mp4");
+        try {
+            ContentResolver resolver = getContext().getContentResolver();
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Video.Media.DISPLAY_NAME, name);
+            values.put(MediaStore.Video.Media.MIME_TYPE, mime);
+            values.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/NexusHD");
+            values.put(MediaStore.Video.Media.IS_PENDING, 1);
+            Uri uri = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
+            if (uri == null) {
+                call.reject("Could not create the file");
+                return;
+            }
+            OutputStream out = resolver.openOutputStream(uri);
+            if (out == null) {
+                resolver.delete(uri, null, null);
+                call.reject("Could not open the file");
+                return;
+            }
+            String id = UUID.randomUUID().toString();
+            streams.put(id, out);
+            targets.put(id, uri);
+            JSObject result = new JSObject();
+            result.put("id", id);
+            call.resolve(result);
+        } catch (Exception e) {
+            call.reject("Could not create the file");
+        }
+    }
+
+  @PluginMethod
+    public void saveAbort(PluginCall call) {
+        String id = call.getString("id", "");
+        OutputStream out = streams.remove(id);
+        Uri uri = targets.remove(id);
+        try {
+            if (out != null) out.close();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (uri != null) getContext().getContentResolver().delete(uri, null, null);
+        } catch (Exception ignored) {
+        }
+        call.resolve();
+    }
+}
+`;
+
 const activity = `package ${pkg};
 
 import android.content.res.Configuration;
@@ -337,6 +564,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PipPlugin.class);
         registerPlugin(DownloadServicePlugin.class);
         registerPlugin(AppSettingsPlugin.class);
+        registerPlugin(GalleryPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
@@ -392,8 +620,9 @@ fs.writeFileSync(path.join(path.dirname(mainActivity), 'PipPlugin.java'), plugin
 fs.writeFileSync(path.join(path.dirname(mainActivity), 'DownloadService.java'), service);
 fs.writeFileSync(path.join(path.dirname(mainActivity), 'DownloadServicePlugin.java'), servicePlugin);
 fs.writeFileSync(path.join(path.dirname(mainActivity), 'AppSettingsPlugin.java'), settingsPlugin);
+fs.writeFileSync(path.join(path.dirname(mainActivity), 'GalleryPlugin.java'), galleryPlugin);
 fs.writeFileSync(mainActivity, activity);
-console.log('Wrote PipPlugin, DownloadService, DownloadServicePlugin, AppSettingsPlugin and MainActivity in package', pkg);
+console.log('Wrote PipPlugin, DownloadService, DownloadServicePlugin, AppSettingsPlugin, GalleryPlugin and MainActivity in package', pkg);
 
 // the manifest: allow the small window, start in portrait
 const manifestFile = path.join(root, 'AndroidManifest.xml');
@@ -423,6 +652,17 @@ for (const p of ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_DATA_SYNC', 'WAKE_LOC
   if (!xml.includes(`android.permission.${p}"`)) {
     xml = xml.replace('</manifest>', `    <uses-permission android:name="android.permission.${p}" />\n</manifest>`);
   }
+}
+// gallery: listing the phone's videos asks for permission (the newer Android 13 video permission,
+// or the older storage permission up to Android 12); saving to Movies needs none
+if (!xml.includes('android.permission.READ_MEDIA_VIDEO')) {
+  xml = xml.replace('</manifest>', '    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />\n</manifest>');
+}
+if (!xml.includes('android.permission.READ_EXTERNAL_STORAGE')) {
+  xml = xml.replace(
+    '</manifest>',
+    '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n</manifest>'
+  );
 }
 if (!xml.includes('.DownloadService')) {
   xml = xml.replace(
