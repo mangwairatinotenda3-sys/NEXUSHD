@@ -41,6 +41,32 @@ export const markVersionSeen = () => write(VERSION_KEY, APP_VERSION);
    each release that should show the "What's new" sheet once. */
 export const RELEASES = [
   {
+    version: '1.4.4',
+    title: 'Your gallery, and a proper notification icon',
+    highlights: [
+      {
+        icon: 'download',
+        title: 'Save to gallery',
+        text: 'Save a downloaded film to your phone\'s Movies folder, so it also shows in your Gallery.',
+      },
+      {
+        icon: 'play',
+        title: 'Videos on this phone',
+        text: 'Open the videos in your gallery and play them in NexusHD\'s own player. Find it at the top of Downloads.',
+      },
+      {
+        icon: 'bell',
+        title: 'NexusHD notification icon',
+        text: 'Notifications now show the NexusHD logo instead of a play button.',
+      },
+      {
+        icon: 'shield',
+        title: 'Clear permissions',
+        text: 'Settings shows what NexusHD may use. Videos are only read when you open Videos on this phone.',
+      },
+    ],
+  },
+  {
     version: '1.4.3',
     title: 'Sign in with Google, your own profile',
     highlights: [
