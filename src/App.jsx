@@ -7,6 +7,7 @@ import MovieDetails from './pages/MovieDetails.jsx';
 import FreeFilms from './pages/FreeFilms.jsx';
 import Library from './pages/Library.jsx';
 import Downloads from './pages/Downloads.jsx';
+import DeviceVideos from './pages/DeviceVideos.jsx';
 import Profile from './pages/Profile.jsx';
 import Settings from './pages/Settings.jsx';
 import Legal from './pages/Legal.jsx';
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="/free" element={<FreeFilms />} />
           <Route path="/library" element={<Library />} />
           <Route path="/downloads" element={<Downloads />} />
+          <Route path="/device" element={<DeviceVideos />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/legal/:doc" element={<Legal />} />
