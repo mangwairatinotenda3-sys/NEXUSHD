@@ -3,12 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import {
   Check,
   CheckCheck,
+  CheckCircle2,
+  ChevronRight,
   Download,
   ExternalLink,
+  FolderDown,
   MoreVertical,
   Pause,
   Play,
   RotateCw,
+  Smartphone,
   Trash2,
   Wifi,
   WifiOff,
@@ -32,8 +36,16 @@ import useNetwork, { setWifiOnly } from '../services/network.js';
 import { tmdb, useMovies } from '../services/tmdb.js';
 import { archivePage, archiveThumb, formatDuration } from '../services/archive.js';
 import { formatBytes } from '../utils/format.js';
+import {
+  galleryFileName,
+  galleryNative,
+  markSaved,
+  saveToGallery,
+  wasSaved,
+} from '../services/gallery.js';
 import '../styles/library.css';
 import '../styles/downloads.css';
+import '../styles/device.css';
 
 const percent = (rec) => (rec.size ? Math.min(100, Math.round((rec.bytes / rec.size) * 100)) : 0);
 
@@ -133,6 +145,8 @@ export default function Downloads() {
   const [itemMenu, setItemMenu] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [player, setPlayer] = useState(null);
+  const [save, setSave] = useState(null); // { rec, phase: 'saving' | 'done' | 'error', pct, message }
+  const saveAbort = useRef(null);
   const [progress, setProgress] = useLocalStorage('nexushd:free-progress', {});
   const downloadingRef = useRef(null);
   const completedRef = useRef(null);
@@ -188,6 +202,39 @@ export default function Downloads() {
       setPlayer({ rec, src: url, loading: false });
     } catch {
       setPlayer({ rec, src: null, loading: false });
+    }
+  };
+
+  /* Copies a finished film into the phone's Movies folder so the Gallery shows it */
+  const saveToPhone = async (rec) => {
+    setItemMenu(null);
+    const controller = new AbortController();
+    saveAbort.current = controller;
+    setSave({ rec, phase: 'saving', pct: 0, message: '' });
+    let url = '';
+    try {
+      url = await getPlayableUrl(rec.id);
+      const blob = await fetch(url).then((r) => r.blob());
+      await saveToGallery(blob, galleryFileName(rec.title, rec.year), {
+        signal: controller.signal,
+        onProgress: (pct) => setSave((prev) => (prev && prev.phase === 'saving' ? { ...prev, pct } : prev)),
+      });
+      markSaved(rec.id);
+      setSave({ rec, phase: 'done', pct: 1, message: '' });
+    } catch (error) {
+      if (error?.name === 'AbortError') setSave(null);
+      else
+        setSave({
+          rec,
+          phase: 'error',
+          pct: 0,
+          message: String(error?.message || '').includes('Android 10')
+            ? 'Saving to the gallery needs Android 10 or newer.'
+            : 'Could not save the film. Check that your phone has enough free space and try again.',
+        });
+    } finally {
+      if (url) URL.revokeObjectURL(url);
+      saveAbort.current = null;
     }
   };
 
@@ -319,6 +366,17 @@ export default function Downloads() {
       {topBar}
       <h1 className="dl-heading">Downloads</h1>
 
+      <button className="dl-phone" onClick={() => navigate('/device')}>
+        <span className="dl-phone-ic">
+          <Smartphone size={24} />
+        </span>
+        <span className="dl-phone-text">
+          <b>Videos on this phone</b>
+          <small>Play the videos in your gallery</small>
+        </span>
+        <ChevronRight size={20} />
+      </button>
+
       {!supported ? (
         <EmptyState
           icon={WifiOff}
@@ -447,6 +505,16 @@ export default function Downloads() {
                   <Play size={20} /> Resume all
                 </button>
               )}
+              {stopped.length > 0 && (
+                <button
+                  onClick={() => {
+                    stopped.forEach((d) => resumeDownload(d.id, true));
+                    setMenuOpen(false);
+                  }}
+                >
+                  <Play size={20} /> Resume all
+                </button>
+              )}
               <div className="sep" />
               {finished.length > 0 && (
                 <button
@@ -481,6 +549,12 @@ export default function Downloads() {
               {menuItem.status === 'completed' && (
                 <button onClick={() => play(menuItem)}>
                   <Play size={20} /> Play
+                </button>
+              )}
+              {menuItem.status === 'completed' && (
+                <button onClick={() => saveToPhone(menuItem)}>
+                  <FolderDown size={20} />
+                  {wasSaved(menuItem.id) ? 'Saved to gallery · save again' : 'Save to gallery'}
                 </button>
               )}
               {menuItem.status !== 'completed' && (
@@ -561,6 +635,52 @@ export default function Downloads() {
         </div>
       )}
 
+      {save && (
+        <div className="sheet-backdrop" onClick={() => save.phase !== 'saving' && setSave(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            {save.phase === 'done' && (
+              <div className="sv-done">
+                <CheckCircle2 size={30} />
+              </div>
+            )}
+            <h3>
+              {save.phase === 'saving'
+                ? 'Saving to your gallery…'
+                : save.phase === 'done'
+                  ? 'Saved to your gallery'
+                  : 'Could not save'}
+            </h3>
+            {save.phase === 'saving' && (
+              <>
+                <p>{save.rec.title}</p>
+                <div className="sv-bar" role="progressbar" aria-valuenow={Math.round(save.pct * 100)} aria-valuemin={0} aria-valuemax={100}>
+                  <i style={{ width: `${Math.max(3, Math.round(save.pct * 100))}%` }} />
+                </div>
+                <span className="sv-percent">{Math.round(save.pct * 100)}% · keep NexusHD open until it finishes</span>
+              </>
+            )}
+            {save.phase === 'done' && (
+              <p>
+                {galleryNative
+                  ? `${save.rec.title} is in Movies › NexusHD. You can find it in your Gallery.`
+                  : `${save.rec.title} was sent to your device's Downloads folder.`}
+              </p>
+            )}
+            {save.phase === 'error' && <p>{save.message}</p>}
+            <div className="sheet-actions">
+              {save.phase === 'saving' ? (
+                <button onClick={() => saveAbort.current?.abort()}>Cancel</button>
+              ) : (
+                <>
+                  <button onClick={() => setSave(null)}>{save.phase === 'done' ? 'Done' : 'Close'}</button>
+                  {save.phase === 'error' && <button onClick={() => saveToPhone(save.rec)}>Try again</button>}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {player && (
         <VideoPlayer
           title={player.rec.title}
@@ -574,4 +694,4 @@ export default function Downloads() {
       )}
     </div>
   );
-                  }
+      }
