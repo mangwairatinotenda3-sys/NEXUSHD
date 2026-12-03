@@ -1,31 +1,32 @@
-/* Home: the top bar stays on screen (brand, search, tabs).
+/* Home: a fixed top bar with rounded bottom corners, and tabs that float on top of the films.
    Loaded after home.css and homefeed.css. */
 
 .home-top {
   position: sticky;
   top: 0;
   z-index: 30;
-  border-bottom: 1px solid transparent;
+  padding-bottom: 14px;
+  border-radius: 0 0 28px 28px;
   background: var(--bg);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: 0 6px 22px -10px rgba(0, 0, 0, 0.55);
+  transition: box-shadow 0.25s ease;
 }
 
 @supports (background: color-mix(in srgb, red, blue)) {
   .home-top {
-    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
   }
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .home-top {
-    -webkit-backdrop-filter: blur(18px) saturate(1.5);
-    backdrop-filter: blur(18px) saturate(1.5);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
   }
 }
 
 .home-top.stuck {
-  border-bottom-color: var(--card-border);
-  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.75);
 }
 
 .home-top .home-header {
@@ -45,58 +46,80 @@
   transform: scale(0.97);
 }
 
-/* search bar: tucks away while you scroll down */
-.home-search-wrap {
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  transition: grid-template-rows 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
-}
-
-.home-search-wrap > div {
-  min-height: 0;
-  overflow: hidden;
-}
-
 .home-top .home-search {
-  margin: 8px 16px 2px;
+  margin: 8px 16px 0;
 }
 
-.home-top.compact .home-search-wrap {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* the small search button appears in the bar when the big one is tucked away */
-.home-mini-search {
-  width: 0;
-  opacity: 0;
-  overflow: hidden;
-  transform: scale(0.6);
-  pointer-events: none;
-  transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, transform 0.25s ease;
-}
-
-.home-top.compact .home-mini-search {
-  width: 40px;
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-
+/* the tabs hang just under the bar and float over the films as they scroll by */
 .home-top .home-tabs {
-  padding: 8px 20px 0;
+  position: absolute;
+  top: 100%;
+  left: 14px;
+  right: 14px;
+  margin-top: 10px;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.7);
+}
+
+@supports (background: color-mix(in srgb, red, blue)) {
+  .home-top .home-tabs {
+    background: color-mix(in srgb, var(--card) 82%, transparent);
+  }
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .home-top .home-tabs {
+    -webkit-backdrop-filter: blur(20px) saturate(1.5);
+    backdrop-filter: blur(20px) saturate(1.5);
+  }
+}
+
+.home-top .home-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .home-top .home-tabs button {
-  padding: 6px 0 11px;
+  flex: 0 0 auto;
+  padding: 9px 16px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.22s ease, color 0.22s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.home-top .home-tabs button::after {
+  display: none;
+}
+
+.home-top .home-tabs button:active {
+  transform: scale(0.96);
+}
+
+.home-top .home-tabs button.on {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 4px 14px -4px var(--primary);
+}
+
+/* room under the bar for the tabs, so nothing is covered when the page is at the top */
+.home-body {
+  padding-top: 64px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-search-wrap,
-  .home-mini-search,
-  .home-top {
+  .home-top,
+  .home-top .home-tabs button {
     transition: none;
   }
-  }
+   }
