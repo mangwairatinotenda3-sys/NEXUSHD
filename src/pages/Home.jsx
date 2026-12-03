@@ -172,8 +172,7 @@ export default function Home() {
   const [dir, setDir] = useState('right');
   const tabsRef = useRef(null);
   const swipe = useRef(null);
-  const [stuck, setStuck] = useState(false); // the page has scrolled: the bar gets an edge and a shadow
-  const [compact, setCompact] = useState(false); // scrolling down: the search bar tucks away
+  const [stuck, setStuck] = useState(false); // the page has scrolled: the bar gets a stronger shadow
 
   const trending = useMovies(() => tmdb.trending());
   const popular = useMovies(() => tmdb.popular());
@@ -221,21 +220,15 @@ export default function Home() {
     document.querySelector('.app-content')?.scrollTo(0, 0);
   };
 
-  // The top bar stays on screen. Scrolling down tucks the search bar away and shows a small
-  // search button instead; scrolling up brings it back.
+  // The top bar never moves or changes size. Once the page scrolls it only gets a stronger
+  // shadow, and the floating tabs show the films sliding underneath them.
   useEffect(() => {
     const scroller = document.querySelector('.app-content');
     if (!scroller) return undefined;
-    let last = scroller.scrollTop;
     let frame = 0;
     const update = () => {
       frame = 0;
-      const y = Math.max(0, scroller.scrollTop);
-      setStuck(y > 4);
-      if (y < 90) setCompact(false);
-      else if (y - last > 8) setCompact(true);
-      else if (last - y > 8) setCompact(false);
-      if (Math.abs(y - last) > 8 || y < 90) last = y;
+      setStuck(scroller.scrollTop > 4);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -289,7 +282,7 @@ export default function Home() {
 
   return (
     <div className="page">
-      <div className={`home-top ${stuck ? 'stuck' : ''} ${compact ? 'compact' : ''}`}>
+      <div className={`home-top ${stuck ? 'stuck' : ''}`}>
         <header className="home-header">
           <button type="button" className="home-brand" onClick={toTop} aria-label="NexusHD, back to top">
             <BrandMark size={30} />
@@ -298,16 +291,6 @@ export default function Home() {
             </span>
           </button>
           <div className="home-actions">
-            {showSearch && (
-              <button
-                className="icon-btn home-mini-search"
-                onClick={() => navigate('/search')}
-                aria-label="Search"
-                tabIndex={compact ? 0 : -1}
-              >
-                <Search size={22} />
-              </button>
-            )}
             <button
               className="icon-btn home-bell"
               onClick={() => navigate('/soon')}
@@ -323,19 +306,10 @@ export default function Home() {
         </header>
 
         {showSearch && (
-          <div className="home-search-wrap" aria-hidden={compact}>
-            <div>
-              <button
-                className="home-search"
-                onClick={() => navigate('/search')}
-                aria-label="Search"
-                tabIndex={compact ? -1 : 0}
-              >
-                <Search size={19} />
-                <span>Search movies, series and more</span>
-              </button>
-            </div>
-          </div>
+          <button className="home-search" onClick={() => navigate('/search')} aria-label="Search">
+            <Search size={19} />
+            <span>Search movies, series and more</span>
+          </button>
         )}
 
         <div className="home-tabs" role="tablist" aria-label="Browse" ref={tabsRef}>
