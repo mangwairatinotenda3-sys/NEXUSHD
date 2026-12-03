@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version number, for example 1.4.3
+        description: Version number, for example 1.4.4
         required: true
-        default: '1.4.3'
+        default: '1.4.4'
 
 permissions:
   contents: write
@@ -23,7 +23,7 @@ jobs:
       - name: Check the version and the signing key
         run: |
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "Use a version like 1.4.3"
+            echo "Use a version like 1.4.4"
             exit 1
           fi
           if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then
@@ -162,7 +162,7 @@ jobs:
       - name: Picture-in-picture and portrait for the Android app
         run: node scripts/android-native.mjs
 
-      - name: Notification icon
+      - name: Notification icon (the NexusHD logo as a white shape)
         run: |
           mkdir -p android/app/src/main/res/drawable
           cat > android/app/src/main/res/drawable/ic_stat_nexus.xml <<'EOF4'
@@ -176,6 +176,27 @@ jobs:
                   android:pathData="M8,5v14l11,-7z" />
           </vector>
           EOF4
+          # Android only draws a one-colour shape in the status bar, so the logo is turned
+          # into a white shape. If this step cannot run, the small play shape above is used.
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow || true
+          python3 <<'EOF6' || echo "Could not make the logo icon, using the play shape"
+          from PIL import Image
+          import os
+          logo = Image.open('assets/icon-foreground.png').convert('RGBA')
+          box = logo.getbbox()
+          cx, cy = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+          side = max(box[2] - box[0], box[3] - box[1]) + 40
+          crop = logo.crop((cx - side // 2, cy - side // 2, cx + side // 2, cy + side // 2))
+          mask = crop.getchannel('A').point(lambda v: 255 if v > 110 else 0)
+          white = Image.new('RGBA', crop.size, (255, 255, 255, 255))
+          white.putalpha(mask)
+          for folder, px in (('mdpi', 24), ('hdpi', 36), ('xhdpi', 48), ('xxhdpi', 72), ('xxxhdpi', 96)):
+              out = f'android/app/src/main/res/drawable-{folder}'
+              os.makedirs(out, exist_ok=True)
+              white.resize((px, px), Image.LANCZOS).save(f'{out}/ic_stat_nexus.png')
+          os.remove('android/app/src/main/res/drawable/ic_stat_nexus.xml')
+          print('Notification icon made from the NexusHD logo')
+          EOF6
 
       - name: Set the version
         run: |
