@@ -76,6 +76,16 @@ function actionOf(d) {
   return { id: 'resume', label: 'Resume', Icon: Play, fill: true };
 }
 
+/* Says what really went wrong when saving to the gallery fails */
+function saveFailure(error) {
+  const reason = String(error?.message || error || '').trim();
+  if (reason.includes('not implemented')) {
+    return "This version of NexusHD can't save to the gallery yet. Install the newest release and try again.";
+  }
+  if (reason.includes('Android 10')) return 'Saving to the gallery needs Android 10 or newer.';
+  return reason ? `Could not save the film. ${reason}` : 'Could not save the film. Try again.';
+}
+
 function speedLine(d) {
   if (d.status !== 'downloading') return '';
   if (!d.speed) return 'Connecting…';
@@ -228,9 +238,7 @@ export default function Downloads() {
           rec,
           phase: 'error',
           pct: 0,
-          message: String(error?.message || '').includes('Android 10')
-            ? 'Saving to the gallery needs Android 10 or newer.'
-            : 'Could not save the film. Check that your phone has enough free space and try again.',
+          message: saveFailure(error),
         });
     } finally {
       if (url) URL.revokeObjectURL(url);
@@ -505,16 +513,6 @@ export default function Downloads() {
                   <Play size={20} /> Resume all
                 </button>
               )}
-              {stopped.length > 0 && (
-                <button
-                  onClick={() => {
-                    stopped.forEach((d) => resumeDownload(d.id, true));
-                    setMenuOpen(false);
-                  }}
-                >
-                  <Play size={20} /> Resume all
-                </button>
-              )}
               <div className="sep" />
               {finished.length > 0 && (
                 <button
@@ -540,6 +538,7 @@ export default function Downloads() {
           </div>
         </div>
       )}
+
 
       {menuItem && (
         <div className="sheet-backdrop" onClick={() => setItemMenu(null)}>
@@ -694,4 +693,4 @@ export default function Downloads() {
       )}
     </div>
   );
-      }
+              }
