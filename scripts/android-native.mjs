@@ -531,7 +531,50 @@ public class GalleryPlugin extends Plugin {
         }
     }
 
-  @PluginMethod
+    @PluginMethod
+    public void saveAppend(PluginCall call) {
+        OutputStream out = streams.get(call.getString("id", ""));
+        String data = call.getString("data", "");
+        if (out == null || data == null) {
+            call.reject("Nothing to write to");
+            return;
+        }
+        try {
+            out.write(Base64.decode(data, Base64.DEFAULT));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not write the file. The phone may be out of space.");
+        }
+    }
+
+    @PluginMethod
+    public void saveFinish(PluginCall call) {
+        String id = call.getString("id", "");
+        OutputStream out = streams.remove(id);
+        Uri uri = targets.remove(id);
+        if (out == null || uri == null) {
+            call.reject("Nothing to finish");
+            return;
+        }
+        try {
+            out.flush();
+            out.close();
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Video.Media.IS_PENDING, 0);
+            getContext().getContentResolver().update(uri, values, null, null);
+            JSObject result = new JSObject();
+            result.put("uri", uri.toString());
+            call.resolve(result);
+        } catch (Exception e) {
+            try {
+                getContext().getContentResolver().delete(uri, null, null);
+            } catch (Exception ignored) {
+            }
+            call.reject("Could not finish saving");
+        }
+    }
+
+    @PluginMethod
     public void saveAbort(PluginCall call) {
         String id = call.getString("id", "");
         OutputStream out = streams.remove(id);
