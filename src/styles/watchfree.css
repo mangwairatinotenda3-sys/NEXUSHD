@@ -110,3 +110,9 @@
     width: 170px;
   }
 }
+
+/* a real film backdrop is shown sharp; a poster or scan is still softened behind the poster */
+.fp-hero-bg.sharp img {
+  filter: none;
+  transform: none;
+}
