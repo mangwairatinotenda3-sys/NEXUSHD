@@ -95,6 +95,26 @@
   border-radius: 50%;
 }
 
+/* previous and next, when the player has a list */
+.pl-center.pl-queue {
+  gap: clamp(8px, 3vw, 36px);
+}
+
+.pl-step {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.pl-step:disabled {
+  opacity: 0.3;
+}
+
+.pl-center.pl-queue .pl-skip {
+  width: 52px;
+  height: 52px;
+}
+
 .pl-skip-ico {
   position: relative;
   display: grid;
@@ -455,4 +475,4 @@
 .player.pl.pl-pip .pl-wait span {
   padding: 4px 10px;
   font-size: 11px;
-   }
+}
