@@ -167,6 +167,20 @@ export default function DeviceVideos() {
 
   const play = (key, title, src) => setPlayer({ key, title, src });
 
+  // everything you can play, in the order it is shown: previous / next walk through it
+  const queue = useMemo(
+    () => [
+      ...(galleryNative && access === 'granted'
+        ? shown.map((v) => ({ key: `g:${v.id}`, title: nameOf(v.name), src: galleryPlayUrl(v.uri) }))
+        : []),
+      ...picked.map((f) => ({ key: f.key, title: f.name, src: f.url })),
+    ],
+    [shown, picked, access]
+  );
+  const at = player ? queue.findIndex((q) => q.key === player.key) : -1;
+  const prevItem = at > 0 ? queue[at - 1] : null;
+  const nextItem = at >= 0 && at < queue.length - 1 ? queue[at + 1] : null;
+
   const saveProgress = useCallback(
     (key, seconds) => setProgress((prev) => ({ ...prev, [key]: seconds })),
     [setProgress]
@@ -359,9 +373,11 @@ export default function DeviceVideos() {
           src={player.src}
           startAt={progress[player.key] || 0}
           onClose={() => setPlayer(null)}
+          onPrev={prevItem ? () => play(prevItem.key, prevItem.title, prevItem.src) : null}
+          onNext={nextItem ? () => play(nextItem.key, nextItem.title, nextItem.src) : null}
           onProgress={(s) => saveProgress(player.key, s)}
         />
       )}
     </div>
   );
-  }
+                           }
