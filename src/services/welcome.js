@@ -1,5 +1,3 @@
-import { APP_VERSION } from './update.js';
-
 /* First-run welcome, "What's new" and invite-friends bits that are shared by
    the app shell and Settings. Everything is stored on the phone only. */
 
@@ -29,17 +27,48 @@ const write = (key, value) => {
 
 export const hasOnboarded = () => read(SEEN_KEY) === true;
 
+/* The first entry of RELEASES is always the one shown. Each entry has its own id, so the sheet
+   appears once per entry and never depends on the app's version number. */
+const newsId = () => RELEASES[0].version;
+
 export const markOnboarded = () => {
   write(SEEN_KEY, true);
-  write(VERSION_KEY, APP_VERSION);
+  write(VERSION_KEY, newsId());
 };
 
 export const lastSeenVersion = () => read(VERSION_KEY);
-export const markVersionSeen = () => write(VERSION_KEY, APP_VERSION);
+export const markVersionSeen = () => write(VERSION_KEY, newsId());
+export const latestRelease = () => RELEASES[0];
 
-/* Newest first. `icon` is looked up in WhatsNew.jsx. Add a new entry here for
-   each release that should show the "What's new" sheet once. */
+/* Newest first. `icon` is looked up in WhatsNew.jsx. To announce something new, put a new
+   entry on top with a new id. `version` is only that id and is never shown. */
 export const RELEASES = [
+  {
+    version: 'watch-free',
+    title: 'A fresh Watch Free and a tidier Profile',
+    highlights: [
+      {
+        icon: 'film',
+        title: 'A new Watch Free',
+        text: 'Films in neat rows, with animated films first, real posters, and genre, length and HD tags instead of dates.',
+      },
+      {
+        icon: 'play',
+        title: 'Play and Download always in view',
+        text: 'The buttons on a film page now stay above the bottom menu, so you can always reach them.',
+      },
+      {
+        icon: 'user',
+        title: 'Account tools in Settings',
+        text: 'Edit profile, Profile photo and Invite friends now live in Settings. Delete account is at the bottom.',
+      },
+      {
+        icon: 'star',
+        title: 'Fresh film suggestions',
+        text: 'Suggested Movies on Downloads change every time you open it, and you can tap Refresh for more.',
+      },
+    ],
+  },
   {
     version: '1.4.4',
     title: 'Your gallery, and a proper notification icon',
@@ -263,8 +292,6 @@ export const RELEASES = [
     ],
   },
 ];
-
-export const releaseFor = (version) => RELEASES.find((r) => r.version === version) || null;
 
 /* Lets Settings open the welcome tour, the news sheet, the invite sheet or the feedback sheet,
    which live in the app shell. what: 'welcome' | 'news' | 'invite' | 'feedback' */
