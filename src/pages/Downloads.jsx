@@ -109,13 +109,50 @@ function useStorage(refreshKey) {
   return info;
 }
 
+/* Suggested films: a different set each time you open Downloads, and again on Refresh.
+   It walks through trending, popular, top rated and now playing, and mixes each batch. */
+const SUGGEST_KEY = 'nexushd:suggest-round';
+const SUGGEST_SOURCES = [
+  (page) => tmdb.trending(page),
+  (page) => tmdb.popular(page),
+  (page) => tmdb.topRated(page),
+  (page) => tmdb.nowPlaying(page),
+];
+
+const shuffled = (list) => {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+
+const nextRound = () => {
+  let round = 0;
+  try {
+    round = (parseInt(window.localStorage.getItem(SUGGEST_KEY), 10) || 0) + 1;
+    window.localStorage.setItem(SUGGEST_KEY, String(round));
+  } catch {
+    round = Math.floor(Math.random() * 8);
+  }
+  return round;
+};
+
+function useSuggestions() {
+  const [round, setRound] = useState(nextRound);
+  const list = useMovies(async () => {
+    const step = round % 8;
+    const data = await SUGGEST_SOURCES[step % 4](Math.floor(step / 4) + 1);
+    return { results: shuffled((data.results || []).filter((m) => m.poster_path)).slice(0, 16) };
+  }, [round]);
+  const refresh = useCallback(() => setRound(nextRound()), []);
+  return { list, refresh };
+}
+
 function DownloadsSkeleton() {
   return (
     <div aria-hidden="true">
-      <div className="dl-tabs">
-        <div className="skeleton" style={{ height: 82, borderRadius: 999 }} />
-        <div className="skeleton" style={{ height: 82, borderRadius: 999 }} />
-      </div>
       <div className="dl-list">
         {[0, 1, 2].map((i) => (
           <div key={i} className="dl-row">
@@ -150,7 +187,6 @@ export default function Downloads() {
   const navigate = useNavigate();
   const { items, loading, supported } = useDownloads();
   const network = useNetwork();
-  const [tab, setTab] = useState(null); // 'downloading' | 'completed', chosen once the list is known
   const [menuOpen, setMenuOpen] = useState(false);
   const [itemMenu, setItemMenu] = useState(null);
   const [confirm, setConfirm] = useState(null);
@@ -158,9 +194,7 @@ export default function Downloads() {
   const [save, setSave] = useState(null); // { rec, phase: 'saving' | 'done' | 'error', pct, message }
   const saveAbort = useRef(null);
   const [progress, setProgress] = useLocalStorage('nexushd:free-progress', {});
-  const downloadingRef = useRef(null);
-  const completedRef = useRef(null);
-  const suggested = useMovies(() => tmdb.trending());
+  const { list: suggested, refresh: refreshSuggested } = useSuggestions();
 
   const unfinished = useMemo(() => items.filter((d) => d.status !== 'completed'), [items]);
   const finished = useMemo(() => items.filter((d) => d.status === 'completed'), [items]);
@@ -178,31 +212,6 @@ export default function Downloads() {
   useEffect(() => {
     if (itemMenu && !menuItem) setItemMenu(null);
   }, [itemMenu, menuItem]);
-
-  // the tab that is lit follows the part of the page you are looking at
-  const activeTab = tab || (unfinished.length > 0 ? 'downloading' : 'completed');
-  useEffect(() => {
-    const scroller = document.querySelector('.app-content');
-    if (!scroller) return undefined;
-    const onScroll = () => {
-      const done = completedRef.current;
-      if (!done) return;
-      const line = scroller.getBoundingClientRect().top + 220;
-      setTab(done.getBoundingClientRect().top < line ? 'completed' : 'downloading');
-    };
-    scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
-  }, []);
-
-  const jumpTo = (id) => {
-    setTab(id);
-    const target = id === 'completed' ? completedRef.current : downloadingRef.current;
-    if (id === 'downloading') {
-      document.querySelector('.app-content')?.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
 
   const play = async (rec) => {
     setItemMenu(null);
@@ -396,37 +405,18 @@ export default function Downloads() {
           icon={Download}
           title="No Downloads Yet"
           text="Download free films and watch them offline."
-          actionLabel="Browse Free Films"
+          actionLabel="Watch Free"
           onAction={() => navigate('/free')}
         />
       ) : (
         <>
-          <div className="dl-tabs" role="tablist" aria-label="Downloads">
-            <button
-              role="tab"
-              aria-selected={activeTab === 'downloading'}
-              className={activeTab === 'downloading' ? 'on' : ''}
-              onClick={() => jumpTo('downloading')}
-            >
-              <Download size={26} /> Downloading ({unfinished.length})
-            </button>
-            <button
-              role="tab"
-              aria-selected={activeTab === 'completed'}
-              className={activeTab === 'completed' ? 'on' : ''}
-              onClick={() => jumpTo('completed')}
-            >
-              <Check size={26} strokeWidth={2.6} /> Completed ({finished.length})
-            </button>
-          </div>
-
           <p className="dl-storage">
             {formatBytes(totalBytes)} on this device
             {storage ? ` · about ${formatBytes(free)} free` : ''}
             {network.wifiOnly ? ' · Wi-Fi only' : ''}
           </p>
 
-          <section className="dl-section" ref={downloadingRef}>
+          <section className="dl-section">
             <div className="dl-section-head">
               <span className="dl-dot" aria-hidden="true" />
               <h2>Downloading</h2>
@@ -451,7 +441,7 @@ export default function Downloads() {
             )}
           </section>
 
-          <section className="dl-section" ref={completedRef}>
+          <section className="dl-section">
             <div className="dl-section-head">
               <span className="dl-dot done" aria-hidden="true">
                 <Check size={17} strokeWidth={3.2} />
@@ -477,7 +467,8 @@ export default function Downloads() {
         movies={suggested.data?.results}
         loading={suggested.loading}
         onOpen={(m) => navigate(`/movie/${m.id}`)}
-        onSeeAll={() => navigate('/')}
+        actionLabel="Refresh"
+        onAction={refreshSuggested}
       />
 
       {menuOpen && (
@@ -539,8 +530,7 @@ export default function Downloads() {
         </div>
       )}
 
-
-      {menuItem && (
+     {menuItem && (
         <div className="sheet-backdrop" onClick={() => setItemMenu(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <h3>{menuItem.title}</h3>
