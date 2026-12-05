@@ -9,6 +9,28 @@ const KEY = 'nexushd:film-art';
 const memory = new Map();
 const pending = new Map();
 
+/* A page can ask for many posters at once; only a few lookups run at the same time */
+const waiting = [];
+let active = 0;
+const LIMIT = 3;
+const schedule = (task) =>
+  new Promise((resolve, reject) => {
+    waiting.push({ task, resolve, reject });
+    pump();
+  });
+function pump() {
+  while (active < LIMIT && waiting.length) {
+    const { task, resolve, reject } = waiting.shift();
+    active += 1;
+    task()
+      .then(resolve, reject)
+      .finally(() => {
+        active -= 1;
+        pump();
+      });
+  }
+}
+
 const stored = () => {
   try {
     return JSON.parse(window.localStorage.getItem(KEY)) || {};
@@ -51,8 +73,7 @@ export function getArt(film) {
   if (!film.title || !film.year) return Promise.resolve(null);
   if (pending.has(film.id)) return pending.get(film.id);
 
-  const job = tmdb
-    .search(film.title)
+  const job = schedule(() => tmdb.search(film.title))
     .then((data) => {
       const hit = (data.results || []).find(
         (r) =>
@@ -69,4 +90,4 @@ export function getArt(film) {
     .finally(() => pending.delete(film.id));
   pending.set(film.id, job);
   return job;
-}
+       }
