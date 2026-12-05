@@ -71,11 +71,19 @@ const hueOf = (text) => {
 
 const cleanKey = (id) => String(id).toLowerCase();
 
-function Thumb({ id, alt }) {
+/* An image that fades in. A picture that is already in the cache never fires onLoad,
+   so it is checked on mount too; otherwise it would stay invisible. */
+function FadeImg({ src, alt }) {
+  const ref = useRef(null);
   const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.complete && el.naturalWidth > 0) setLoaded(true);
+  }, [src]);
   return (
     <img
-      src={archiveThumb(id)}
+      ref={ref}
+      src={src}
       alt={alt}
       loading="lazy"
       className={loaded ? 'loaded' : ''}
@@ -84,17 +92,12 @@ function Thumb({ id, alt }) {
   );
 }
 
+function Thumb({ id, alt }) {
+  return <FadeImg src={archiveThumb(id)} alt={alt} />;
+}
+
 function TmdbImg({ path, size, alt }) {
-  const [loaded, setLoaded] = useState(false);
-  return (
-    <img
-      src={imageUrl(path, size)}
-      alt={alt}
-      loading="lazy"
-      className={loaded ? 'loaded' : ''}
-      onLoad={() => setLoaded(true)}
-    />
-  );
+  return <FadeImg src={imageUrl(path, size)} alt={alt} />;
 }
 
 /* Shown instead of a blurry scan when there is no clean poster */
@@ -113,10 +116,9 @@ function TitleCard({ film }) {
 
 /* undefined = still looking, null = no clean poster, otherwise { poster, backdrop } */
 function useArt(film) {
-  const picked = !film.discovered;
-  const [art, setArt] = useState(() => (picked ? peekArt(film) : null));
+  const [art, setArt] = useState(() => peekArt(film));
   useEffect(() => {
-    if (!picked || art !== undefined) return undefined;
+    if (art !== undefined) return undefined;
     let off = false;
     getArt(film).then((found) => {
       if (!off) setArt(found);
@@ -124,14 +126,14 @@ function useArt(film) {
     return () => {
       off = true;
     };
-  }, [film, picked, art]);
+  }, [film, art]);
   return art;
 }
 
 function Poster({ film, art }) {
   if (art) return <TmdbImg path={art.poster} size="w342" alt={film.title} />;
   if (art === undefined) return <div className="free-art-wait" />;
-  if (film.modern || film.discovered) return <Thumb id={film.id} alt={film.title} />;
+  if (film.modern) return <Thumb id={film.id} alt={film.title} />;
   return <TitleCard film={film} />;
 }
 
@@ -466,7 +468,7 @@ export default function FreeFilms() {
     !error &&
     moreShown.length === 0 &&
     (searching ? pickedShown.length === 0 : rowsShown.length === 0);
-  const art = selected && !selected.discovered ? peekArt(selected) : null;
+  const art = selected ? peekArt(selected) : null;
 
   return (
     <div className="page">
@@ -591,7 +593,6 @@ export default function FreeFilms() {
         />
       )}
 
-      
       {selected && (
         <div className="sheet-backdrop film-page" onClick={() => setSelected(null)}>
           <div className="fp" onClick={(e) => e.stopPropagation()}>
@@ -600,7 +601,7 @@ export default function FreeFilms() {
                 <div className="fp-hero-bg">
                   {art ? (
                     <TmdbImg path={art.backdrop || art.poster} size="w780" alt="" />
-                  ) : selected.modern || selected.discovered ? (
+                  ) : selected.modern ? (
                     <Thumb id={selected.id} alt="" />
                   ) : null}
                 </div>
@@ -830,4 +831,4 @@ export default function FreeFilms() {
       {toast && <div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>}
     </div>
   );
-      }
+                                }
