@@ -1,0 +1,112 @@
+/* Watch Free: rows, clean posters, title cards, HD badge */
+
+.free-row {
+  margin-bottom: 4px;
+}
+
+.free-rail {
+  display: flex;
+  gap: 12px;
+  padding: 0 20px 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.free-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.free-rail .free-card {
+  flex: 0 0 138px;
+  width: 138px;
+  scroll-snap-align: start;
+}
+
+/* the film cover: a real poster, or a title card when there is no clean poster */
+.free-thumb {
+  background: var(--skeleton-a);
+}
+
+.free-art-wait {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, var(--skeleton-a) 30%, var(--skeleton-b, var(--card)) 50%, var(--skeleton-a) 70%);
+  background-size: 200% 100%;
+  animation: free-wait 1.3s linear infinite;
+}
+
+@keyframes free-wait {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.free-titlecard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 14px 12px;
+  color: #fff;
+  overflow: hidden;
+}
+
+.free-titlecard::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 80% 15%, rgba(255, 255, 255, 0.14), transparent 55%);
+  pointer-events: none;
+}
+
+.free-titlecard span {
+  position: relative;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.2px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  overflow-wrap: anywhere;
+}
+
+.free-titlecard small {
+  position: relative;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.fp-poster .free-titlecard span {
+  font-size: 24px;
+}
+
+.free-hd {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+/* in a row the heading sits tighter, like a shelf title */
+.free-row .free-heading {
+  margin-top: 20px;
+}
+
+@media (min-width: 700px) {
+  .free-rail .free-card {
+    flex-basis: 170px;
+    width: 170px;
+  }
+}
