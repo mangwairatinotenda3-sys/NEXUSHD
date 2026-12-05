@@ -136,7 +136,7 @@ const TABS = [
   { id: 'all', label: 'For you' },
   { id: 'movie', label: 'Movies' },
   { id: 'tv', label: 'Series' },
-  { id: 'free', label: 'Free films' },
+  { id: 'free', label: 'Watch Free' },
   { id: 'soon', label: 'Coming soon' },
 ];
 const TAB_KEY = 'nexushd:home-tab';
@@ -474,4 +474,4 @@ export default function Home() {
       </div>
     </div>
   );
-}
+   }
