@@ -21,6 +21,7 @@ import {
   CalendarCheck,
   LogIn,
   LogOut,
+  Camera,
   Pencil,
   Trash2,
   BellRing,
@@ -31,7 +32,12 @@ import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import BrandMark from '../components/BrandMark.jsx';
 import { UpdateSheet } from '../components/UpdatePrompt.jsx';
-import { DeleteAccountSheet, SignOutSheet } from '../components/AccountSheets.jsx';
+import {
+  DeleteAccountSheet,
+  EditProfileSheet,
+  PhotoSheet,
+  SignOutSheet,
+} from '../components/AccountSheets.jsx';
 import { PlayerSettingsSheet } from '../components/PlayerSettings.jsx';
 import useLocalStorage from '../hooks/useLocalStorage.js';
 import useHistory from '../hooks/useHistory.js';
@@ -64,8 +70,18 @@ const layer = (node) => {
 export default function Settings() {
   const navigate = useNavigate();
   const { theme, setTheme, notifications, setNotifications } = useApp();
-  const { user, profile, loading: authLoading, signOut, deleteAccount } = useAuth();
-  const [sheet, setSheet] = useState(null); // 'signout' | 'delete'
+  const {
+    user,
+    profile,
+    loading: authLoading,
+    signOut,
+    deleteAccount,
+    checkUsername,
+    updateProfile,
+    uploadAvatar,
+    removeAvatar,
+  } = useAuth();
+  const [sheet, setSheet] = useState(null); // 'name' | 'photo' | 'signout' | 'delete'
   const switching = useRef(false);
   const [permission, setPermission] = useState(null); // granted | denied | prompt
   const [recent, setRecent] = useLocalStorage('nexushd:recent-searches', []);
@@ -201,6 +217,14 @@ export default function Settings() {
   };
 
   const accountName = profile?.display_name || user?.user_metadata?.full_name || profile?.username || user?.email || '';
+  const handle = profile?.username || '';
+  const avatarUrl = profile?.avatar_url || '';
+  const initial = (accountName || '?').charAt(0).toUpperCase();
+
+  const closeSheet = (message) => (done) => {
+    setSheet(null);
+    if (done === true && message) showToast(message);
+  };
 
   const toggleAutoPip = () => {
     const next = !autoPip;
@@ -240,22 +264,22 @@ export default function Settings() {
         <>
           <div className="section-label">Account</div>
           <div className="card">
-            <button className="row" onClick={() => navigate('/profile')}>
+            <button className="row" onClick={() => setSheet('name')}>
               <Pencil size={22} />
               <span className="row-label">Edit profile</span>
               <span className="muted" style={{ maxWidth: '45%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {accountName}
+                {handle ? `@${handle}` : accountName}
               </span>
+              <ChevronRight size={20} className="muted" />
+            </button>
+            <button className="row" onClick={() => setSheet('photo')}>
+              <Camera size={22} />
+              <span className="row-label">Profile photo</span>
               <ChevronRight size={20} className="muted" />
             </button>
             <button className="row" onClick={() => setSheet('signout')}>
               <LogOut size={22} />
               <span className="row-label">Sign out</span>
-              <ChevronRight size={20} className="muted" />
-            </button>
-            <button className="row" onClick={() => setSheet('delete')} style={{ color: '#ff5a5f' }}>
-              <Trash2 size={22} />
-              <span className="row-label">Delete account</span>
               <ChevronRight size={20} className="muted" />
             </button>
           </div>
@@ -502,6 +526,16 @@ export default function Settings() {
         </button>
       </div>
 
+      {user && !authLoading && (
+        <div className="card">
+          <button className="row" onClick={() => setSheet('delete')} style={{ color: '#ff5a5f' }}>
+            <Trash2 size={22} />
+            <span className="row-label">Delete account</span>
+            <ChevronRight size={20} className="muted" />
+          </button>
+        </div>
+      )}
+
       <div className="brand-card">
         <BrandMark size={52} />
         <div className="brand-name">
@@ -509,6 +543,28 @@ export default function Settings() {
         </div>
         <div className="brand-tag">Stream · Download · Enjoy</div>
       </div>
+
+      {sheet === 'name' &&
+        layer(
+          <EditProfileSheet
+            profile={profile}
+            fallbackName={accountName}
+            onCheck={checkUsername}
+            onSave={updateProfile}
+            onClose={closeSheet('Profile updated')}
+          />
+        )}
+
+       {sheet === 'photo' &&
+        layer(
+          <PhotoSheet
+            hasPhoto={Boolean(avatarUrl)}
+            initial={initial}
+            onSave={uploadAvatar}
+            onRemove={removeAvatar}
+            onClose={closeSheet('Profile photo updated')}
+          />
+        )}
 
       {sheet === 'signout' && layer(<SignOutSheet onConfirm={doSignOut} onClose={() => setSheet(null)} />)}
 
@@ -521,4 +577,4 @@ export default function Settings() {
       {toast && <div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>}
     </div>
   );
-                                }
+}
