@@ -50,9 +50,7 @@ export default function WhatsNew({ release, onClose }) {
           <Sparkles size={28} />
         </div>
         <h3>What's new</h3>
-        <p className="news-sub">
-          Version {release.version} · {release.title}
-        </p>
+        <p className="news-sub">{release.title}</p>
 
         <ul className="news-list">
           {release.highlights.map((h) => {
@@ -77,4 +75,4 @@ export default function WhatsNew({ release, onClose }) {
       </div>
     </div>
   );
-  }
+        }
