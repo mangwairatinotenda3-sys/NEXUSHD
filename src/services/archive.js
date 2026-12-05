@@ -79,14 +79,16 @@ export const FREE_FILMS = [
 ];
 
 /* Films by Blender and other open studios, released under Creative Commons licences.
-   They are found by title, so no id is guessed. creatorHint prefers the original upload. */
+   They are found by title, so no id is guessed. creatorHint prefers the original upload.
+   span is the real running time in seconds (shortest, longest), used to tell the film
+   from trailers, extras and other cuts. */
 export const MODERN_FILMS = [
-  { key: 'sintel', title: 'Sintel', match: 'sintel', year: 2010, genre: 'Fantasy', creatorHint: 'blender', order: 1 },
-  { key: 'tears-of-steel', title: 'Tears of Steel', match: 'tears of steel', year: 2012, genre: 'Sci-Fi', creatorHint: 'blender', order: 2 },
-  { key: 'big-buck-bunny', title: 'Big Buck Bunny', match: 'big buck bunny', year: 2008, genre: 'Animation', creatorHint: 'blender', order: 3 },
-  { key: 'cosmos-laundromat', title: 'Cosmos Laundromat', match: 'cosmos laundromat', year: 2015, genre: 'Animation', creatorHint: 'blender', order: 4 },
-  { key: 'elephants-dream', title: 'Elephants Dream', match: 'elephants dream', year: 2006, genre: 'Animation', creatorHint: 'blender', order: 5 },
-  { key: 'sita', title: 'Sita Sings the Blues', match: 'sita sings the blues', year: 2008, genre: 'Musical', creatorHint: 'paley', order: 6 },
+  { key: 'sintel', title: 'Sintel', match: 'sintel', year: 2010, genre: 'Fantasy', creatorHint: 'blender', order: 1, span: [600, 1000] },
+  { key: 'tears-of-steel', title: 'Tears of Steel', match: 'tears of steel', year: 2012, genre: 'Sci-Fi', creatorHint: 'blender', order: 2, span: [500, 900] },
+  { key: 'big-buck-bunny', title: 'Big Buck Bunny', match: 'big buck bunny', year: 2008, genre: 'Animation', creatorHint: 'blender', order: 3, span: [450, 760] },
+  { key: 'cosmos-laundromat', title: 'Cosmos Laundromat', match: 'cosmos laundromat', year: 2015, genre: 'Animation', creatorHint: 'blender', order: 4, span: [500, 900] },
+  { key: 'elephants-dream', title: 'Elephants Dream', match: 'elephants dream', year: 2006, genre: 'Animation', creatorHint: 'blender', order: 5, span: [500, 800] },
+  { key: 'sita', title: 'Sita Sings the Blues', match: 'sita sings the blues', year: 2008, genre: 'Musical', creatorHint: 'paley', order: 6, span: [4000, 6500] },
 ].map((f) => ({
   ...f,
   row: 'modern',
@@ -101,6 +103,7 @@ export const SILENT_FILMS = [
     match: 'metropolis',
     year: 1927,
     strictYear: true,
+    span: [4000, 10000],
     genre: 'Sci-Fi',
     row: 'silent',
     order: 1,
@@ -215,6 +218,7 @@ export async function loadFilm(entry) {
     year: entry.year || yearIn(entry.title) || null,
     height,
     hd: height >= 720,
+    mp4: file ? /\.(mp4|m4v)$/i.test(file.name) : false,
     description: stripHtml(description).slice(0, 700),
     creator: firstValue(m.creator) || entry.creator || '',
     licenseUrl: firstValue(m.licenseurl) || '',
@@ -268,18 +272,36 @@ export async function findCurated(entry) {
     }
     return true;
   });
-  const hit =
-    (entry.creatorHint &&
-      good.find((d) => String(firstValue(d.creator) || '').toLowerCase().includes(entry.creatorHint))) ||
-    good[0];
-  if (!hit) throw new Error('Not found');
+  if (good.length === 0) throw new Error('Not found');
 
-  const film = await loadFilm({
-    ...entry,
-    id: hit.identifier,
-    creator: firstValue(hit.creator) || '',
-  });
-  if (!film.src) throw new Error('No playable file');
+  // Look at the best few matches and keep the one that is really the film:
+  // the right length, an mp4 the phone can play, and the original creator.
+  const looked = await Promise.all(
+    good.slice(0, 5).map((d, rank) =>
+      loadFilm({ ...entry, id: d.identifier, creator: firstValue(d.creator) || '' })
+        .then((film) => ({ film, rank, doc: d }))
+        .catch(() => null)
+    )
+  );
+  const [lo, hi] = entry.span || [0, Infinity];
+  const scored = looked
+    .filter((x) => x && x.film.src)
+    .map((x) => {
+      let score = 0;
+      if (x.film.seconds >= lo && x.film.seconds <= hi) score += 4;
+      else if (x.film.seconds > 0) score -= 4;
+      if (x.film.mp4) score += 2;
+      if (
+        entry.creatorHint &&
+        String(firstValue(x.doc.creator) || '').toLowerCase().includes(entry.creatorHint)
+      )
+        score += 1;
+      return { ...x, score: score - x.rank * 0.1 };
+    })
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length || (entry.span && scored[0].score < 0)) throw new Error('No playable file');
+
+  const film = scored[0].film;
   cache.set(key, film);
   return film;
 }
