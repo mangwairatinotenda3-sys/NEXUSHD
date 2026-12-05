@@ -2535,3 +2535,118 @@
               subEl.textContent = 'This browser cannot play it';
             }
           
+           function play() {
+          var track = list[index];
+          started = true;
+          playing = true;
+          if (track.ambient) {
+            audio.pause();
+            if (!ambient.start(vol)) {
+              playing = false;
+              titleEl.textContent = 'Music is not available';
+              subEl.textContent = 'This browser cannot play it';
+            }
+          } else {
+            ambient.pause();
+            if (audio.getAttribute('data-src') !== track.src) {
+              audio.src = track.src;
+              audio.setAttribute('data-src', track.src);
+            }
+            audio.volume = vol;
+            var attempt = audio.play();
+            if (attempt && attempt.catch) {
+              attempt.catch(function (err) {
+                if (err && err.name === 'NotAllowedError') {
+                  // the browser wants a tap first
+                  playing = false;
+                  arm();
+                  say();
+                } else if (err && err.name === 'AbortError') {
+                  // another song was chosen in the meantime
+                } else if (playing) {
+                  // a missing or unsupported file: move on to the next song
+                  go(1);
+                }
+              });
+            }
+          }
+          if (playing) disarm();
+          say();
+        }
+
+        function pause() {
+          playing = false;
+          disarm();
+          stopAll();
+          say();
+        }
+
+        toggle.addEventListener('click', function () {
+          if (playing) {
+            store('nexushd-music-off', '1');
+            pause();
+          } else {
+            store('nexushd-music-off', '0');
+            play();
+          }
+        });
+        prev.addEventListener('click', function () { go(-1); });
+        next.addEventListener('click', function () { go(1); });
+        audio.addEventListener('ended', function () { go(1); });
+        audio.addEventListener('error', function () {
+          if (playing && !list[index].ambient) go(1);
+        });
+
+        more.addEventListener('click', function () {
+          var open = panel.hidden;
+          panel.hidden = !open;
+          more.setAttribute('aria-expanded', String(open));
+        });
+
+        volEl.addEventListener('input', function () {
+          vol = Number(volEl.value) / 100;
+          audio.volume = vol;
+          ambient.volume(vol);
+          store('nexushd-music-volume', String(vol));
+        });
+
+        // music should not keep playing in a tab nobody is looking at
+        document.addEventListener('visibilitychange', function () {
+          if (document.hidden && playing) {
+            pausedByTab = true;
+            pause();
+          } else if (!document.hidden && pausedByTab) {
+            pausedByTab = false;
+            play();
+          }
+        });
+
+        if ('mediaSession' in navigator) {
+          try {
+            navigator.mediaSession.setActionHandler('play', play);
+            navigator.mediaSession.setActionHandler('pause', pause);
+            navigator.mediaSession.setActionHandler('previoustrack', function () { go(-1); });
+            navigator.mediaSession.setActionHandler('nexttrack', function () { go(1); });
+          } catch (e) {
+            /* not supported */
+          }
+        }
+
+        // credits at the bottom of the page (the Kevin MacLeod line is shown once)
+        var seen = {};
+        var credits = [];
+        list.forEach(function (t) {
+          if (t.credit && !seen[t.credit]) {
+            seen[t.credit] = true;
+            credits.push(t.credit);
+          }
+        });
+        if (footerCredit) footerCredit.textContent = credits.join(' ');
+        say();
+
+        // try to start by itself, unless the visitor switched the music off last time
+        if (store('nexushd-music-off') !== '1') play();
+      })();
+    </script>
+  </body>
+</html>
