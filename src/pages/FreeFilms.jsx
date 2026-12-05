@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -70,6 +71,13 @@ const hueOf = (text) => {
 };
 
 const cleanKey = (id) => String(id).toLowerCase();
+
+/* The film page and the toast are drawn on the app shell itself, so the bottom
+   menu can never cover the Play and Download buttons. */
+const layer = (node) => {
+  const shell = typeof document !== 'undefined' ? document.querySelector('.app-shell') : null;
+  return shell ? createPortal(node, shell) : node;
+};
 
 /* An image that fades in. A picture that is already in the cache never fires onLoad,
    so it is checked on mount too; otherwise it would stay invisible. */
@@ -593,224 +601,226 @@ export default function FreeFilms() {
         />
       )}
 
-      {selected && (
-        <div className="sheet-backdrop film-page" onClick={() => setSelected(null)}>
-          <div className="fp" onClick={(e) => e.stopPropagation()}>
-            <div className="fp-scroll">
-              <div className="fp-hero">
-                <div className="fp-hero-bg">
-                  {art ? (
-                    <TmdbImg path={art.backdrop || art.poster} size="w780" alt="" />
-                  ) : selected.modern ? (
-                    <Thumb id={selected.id} alt="" />
-                  ) : null}
-                </div>
-                <div className="fp-hero-fade" />
-                <button className="fp-round fp-back" onClick={() => setSelected(null)} aria-label="Back">
-                  <ChevronLeft size={24} />
-                </button>
-                <button className="fp-round fp-share" onClick={() => share(selected)} aria-label="Share">
-                  <Share2 size={20} />
-                </button>
-                <div className="fp-poster">
-                  <Poster film={selected} art={art === undefined ? null : art} />
-                </div>
-              </div>
-
-              <div className="fp-body">
-                <h1 className="fp-title">{selected.title}</h1>
-                <div className="fp-meta">
-                  {[
-                    selected.genre || (selected.discovered ? 'Free film' : ''),
-                    details?.seconds ? formatDuration(details.seconds) : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-
-                <div className="fp-chips">
-                  <span className="fp-chip">{rec?.status === 'completed' ? 'DOWNLOADED' : 'FREE'}</span>
-                  {details?.hd && <span className="fp-chip">HD</span>}
-                  <span className="fp-chip">{selected.modern ? 'CREATIVE COMMONS' : 'PUBLIC DOMAIN'}</span>
-                  {details?.subs?.length > 0 && <span className="fp-chip">CC</span>}
-                  {details?.sizeBytes > 0 && <span className="fp-chip">{formatBytes(details.sizeBytes)}</span>}
-                </div>
-
-                {!details && !detailsError && (
-                  <div style={{ marginTop: 18 }}>
-                    <div className="skeleton" style={{ height: 14 }} />
-                    <div className="skeleton" style={{ height: 14, marginTop: 8 }} />
-                    <div className="skeleton" style={{ height: 14, width: '60%', marginTop: 8 }} />
+      
+      {selected &&
+        layer(
+          <div className="sheet-backdrop film-page" onClick={() => setSelected(null)}>
+            <div className="fp" onClick={(e) => e.stopPropagation()}>
+              <div className="fp-scroll">
+                <div className="fp-hero">
+                  <div className={`fp-hero-bg ${art?.backdrop ? 'sharp' : ''}`}>
+                    {art ? (
+                      <TmdbImg path={art.backdrop || art.poster} size="w780" alt="" />
+                    ) : selected.modern ? (
+                      <Thumb id={selected.id} alt="" />
+                    ) : null}
                   </div>
-                )}
-
-                {detailsError && (
-                  <p className="fp-rights">
-                    Couldn't load this film's details.{' '}
-                    <a href={archivePage(selected.id)} target="_blank" rel="noopener noreferrer">
-                      Open it on Archive.org
-                    </a>
-                    .
-                  </p>
-                )}
-
-                {details?.description && (
-                  <>
-                    <p className={`fp-desc ${longText && !expanded ? 'clamp' : ''}`}>
-                      {details.description}
-                    </p>
-                    {longText && (
-                      <button className="d-more" onClick={() => setExpanded(!expanded)}>
-                        {expanded ? 'Show less' : 'Read more'}
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {details && resumeAt > 10 && (
-                  <button
-                    className="btn-secondary fp-wide"
-                    onClick={() => {
-                      saveProgress(selected.id, 0);
-                      recordFilmProgress(details, 0);
-                      play(details);
-                    }}
-                  >
-                    Start from the beginning
+                  <div className="fp-hero-fade" />
+                  <button className="fp-round fp-back" onClick={() => setSelected(null)} aria-label="Back">
+                    <ChevronLeft size={24} />
                   </button>
-                )}
-
-                {rec?.status === 'completed' && (
-                  <button className="btn-secondary fp-wide" onClick={() => removeDownload(rec.id)}>
-                    <Trash2 size={16} /> Remove download · {formatBytes(rec.size)}
+                  <button className="fp-round fp-share" onClick={() => share(selected)} aria-label="Share">
+                    <Share2 size={20} />
                   </button>
-                )}
+                  <div className="fp-poster">
+                    <Poster film={selected} art={art === undefined ? null : art} />
+                  </div>
+                </div>
 
-                <div className="fp-info">
-                  {details?.creator && (
-                    <div className="fp-info-row">
-                      <span>Director / creator</span>
-                      <span>{details.creator}</span>
+                <div className="fp-body">
+                  <h1 className="fp-title">{selected.title}</h1>
+                  <div className="fp-meta">
+                    {[
+                      selected.genre || (selected.discovered ? 'Free film' : ''),
+                      details?.seconds ? formatDuration(details.seconds) : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+
+                  <div className="fp-chips">
+                    <span className="fp-chip">{rec?.status === 'completed' ? 'DOWNLOADED' : 'FREE'}</span>
+                    {details?.hd && <span className="fp-chip">HD</span>}
+                    <span className="fp-chip">{selected.modern ? 'CREATIVE COMMONS' : 'PUBLIC DOMAIN'}</span>
+                    {details?.subs?.length > 0 && <span className="fp-chip">CC</span>}
+                    {details?.sizeBytes > 0 && <span className="fp-chip">{formatBytes(details.sizeBytes)}</span>}
+                  </div>
+
+                  {!details && !detailsError && (
+                    <div style={{ marginTop: 18 }}>
+                      <div className="skeleton" style={{ height: 14 }} />
+                      <div className="skeleton" style={{ height: 14, marginTop: 8 }} />
+                      <div className="skeleton" style={{ height: 14, width: '60%', marginTop: 8 }} />
                     </div>
                   )}
-                  <div className="fp-info-row">
-                    <span>Source</span>
-                    <span>
+
+                  {detailsError && (
+                    <p className="fp-rights">
+                      Couldn't load this film's details.{' '}
                       <a href={archivePage(selected.id)} target="_blank" rel="noopener noreferrer">
-                        Internet Archive <ExternalLink size={12} />
+                        Open it on Archive.org
                       </a>
-                    </span>
-                  </div>
-                  <div className="fp-info-row">
-                    <span>Rights</span>
-                    <span>{selected.rights}</span>
-                  </div>
-                  {selected.year && (
-                    <div className="fp-info-row">
-                      <span>Released</span>
-                      <span>{selected.year}</span>
-                    </div>
+                      .
+                    </p>
                   )}
-                </div>
 
-                <p className="fp-rights">
-                  {details?.licenseUrl && (
+                  {details?.description && (
                     <>
-                      <a href={details.licenseUrl} target="_blank" rel="noopener noreferrer">
-                        Licence
-                      </a>
-                      .{' '}
+                      <p className={`fp-desc ${longText && !expanded ? 'clamp' : ''}`}>
+                        {details.description}
+                      </p>
+                      {longText && (
+                        <button className="d-more" onClick={() => setExpanded(!expanded)}>
+                          {expanded ? 'Show less' : 'Read more'}
+                        </button>
+                      )}
                     </>
                   )}
-                  Make sure this film is free to watch where you live.
-                </p>
-              </div>
-            </div>
 
-            {/* Play and Download stay at the bottom, always in view */}
-            <div className="fp-bar">
-              {!details && !detailsError && (
-                <div className="fp-bar-row">
-                  <div className="skeleton fp-play" style={{ height: 50, borderRadius: 14 }} />
-                  <div className="skeleton fp-secondary" style={{ height: 50, borderRadius: 14 }} />
-                </div>
-              )}
-
-              {details && rec && rec.status !== 'completed' && (
-                <div className="fp-dl">
-                  <div className="fp-dl-row">
-                    <span>
-                      {rec.status === 'error'
-                        ? rec.error
-                        : rec.status === 'paused'
-                        ? `Paused · ${percent(rec)}%`
-                        : `Downloading · ${percent(rec)}%`}
-                    </span>
-                    <span>
-                      {formatBytes(rec.bytes)}
-                      {rec.size ? ` of ${formatBytes(rec.size)}` : ''}
-                    </span>
-                  </div>
-                  <div className="fp-progress">
-                    <span style={{ width: `${percent(rec)}%` }} />
-                  </div>
-                </div>
-              )}
-
-              {details && (
-                <div className="fp-bar-row">
-                  <button
-                    className="btn-primary fp-play"
-                    disabled={!details.src}
-                    onClick={() => play(details)}
-                  >
-                    <Play size={18} fill="currentColor" />
-                    {rec?.status === 'completed'
-                      ? 'Play offline'
-                      : resumeAt > 10
-                      ? `Resume ${formatClock(resumeAt)}`
-                      : 'Play'}
-                  </button>
-
-                  {supported && details.src && !rec && (
+                  {details && resumeAt > 10 && (
                     <button
-                      className="btn-secondary fp-secondary"
+                      className="btn-secondary fp-wide"
                       onClick={() => {
-                        startDownload(details);
-                        showToast('Downloading. It carries on if you reopen NexusHD.');
+                        saveProgress(selected.id, 0);
+                        recordFilmProgress(details, 0);
+                        play(details);
                       }}
                     >
-                      <DownloadIcon size={18} /> Download
+                      Start from the beginning
                     </button>
                   )}
 
-                  {rec && rec.status === 'downloading' && (
-                    <button className="btn-secondary fp-secondary" onClick={() => pauseDownload(rec.id)}>
-                      <Pause size={16} /> Pause
+                  {rec?.status === 'completed' && (
+                    <button className="btn-secondary fp-wide" onClick={() => removeDownload(rec.id)}>
+                      <Trash2 size={16} /> Remove download · {formatBytes(rec.size)}
                     </button>
                   )}
 
-                  {rec && (rec.status === 'paused' || rec.status === 'error') && (
-                    <button className="btn-secondary fp-secondary" onClick={() => resumeDownload(rec.id)}>
-                      <RotateCw size={16} /> {rec.status === 'error' ? 'Try again' : 'Resume'}
-                    </button>
-                  )}
+                  <div className="fp-info">
+                    {details?.creator && (
+                      <div className="fp-info-row">
+                        <span>Director / creator</span>
+                        <span>{details.creator}</span>
+                      </div>
+                    )}
+                    <div className="fp-info-row">
+                      <span>Source</span>
+                      <span>
+                        <a href={archivePage(selected.id)} target="_blank" rel="noopener noreferrer">
+                          Internet Archive <ExternalLink size={12} />
+                        </a>
+                      </span>
+                    </div>
+                    <div className="fp-info-row">
+                      <span>Rights</span>
+                      <span>{selected.rights}</span>
+                    </div>
+                    {selected.year && (
+                      <div className="fp-info-row">
+                        <span>Released</span>
+                        <span>{selected.year}</span>
+                      </div>
+                    )}
+                  </div>
 
-                  {rec && rec.status !== 'completed' && (
-                    <button
-                      className="btn-secondary fp-cancel"
-                      onClick={() => removeDownload(rec.id)}
-                      aria-label="Cancel download"
-                    >
-                      <X size={18} />
-                    </button>
-                  )}
+                  <p className="fp-rights">
+                    {details?.licenseUrl && (
+                      <>
+                        <a href={details.licenseUrl} target="_blank" rel="noopener noreferrer">
+                          Licence
+                        </a>
+                        .{' '}
+                      </>
+                    )}
+                    Make sure this film is free to watch where you live.
+                  </p>
                 </div>
-              )}
+              </div>
+
+              {/* Play and Download stay at the bottom, always in view */}
+              <div className="fp-bar">
+                {!details && !detailsError && (
+                  <div className="fp-bar-row">
+                    <div className="skeleton fp-play" style={{ height: 50, borderRadius: 14 }} />
+                    <div className="skeleton fp-secondary" style={{ height: 50, borderRadius: 14 }} />
+                  </div>
+                )}
+
+                {details && rec && rec.status !== 'completed' && (
+                  <div className="fp-dl">
+                    <div className="fp-dl-row">
+                      <span>
+                        {rec.status === 'error'
+                          ? rec.error
+                          : rec.status === 'paused'
+                          ? `Paused · ${percent(rec)}%`
+                          : `Downloading · ${percent(rec)}%`}
+                      </span>
+                      <span>
+                        {formatBytes(rec.bytes)}
+                        {rec.size ? ` of ${formatBytes(rec.size)}` : ''}
+                      </span>
+                    </div>
+                    <div className="fp-progress">
+                      <span style={{ width: `${percent(rec)}%` }} />
+                    </div>
+                  </div>
+                )}
+
+                {details && (
+                  <div className="fp-bar-row">
+                    <button
+                      className="btn-primary fp-play"
+                      disabled={!details.src}
+                      onClick={() => play(details)}
+                    >
+                      <Play size={18} fill="currentColor" />
+                      {rec?.status === 'completed'
+                        ? 'Play offline'
+                        : resumeAt > 10
+                        ? `Resume ${formatClock(resumeAt)}`
+                        : 'Play'}
+                    </button>
+
+                    {supported && details.src && !rec && (
+                      <button
+                        className="btn-secondary fp-secondary"
+                        onClick={() => {
+                          startDownload(details);
+                          showToast('Downloading. It carries on if you reopen NexusHD.');
+                        }}
+                      >
+                        <DownloadIcon size={18} /> Download
+                      </button>
+                    )}
+
+                    {rec && rec.status === 'downloading' && (
+                      <button className="btn-secondary fp-secondary" onClick={() => pauseDownload(rec.id)}>
+                        <Pause size={16} /> Pause
+                      </button>
+                    )}
+
+                    {rec && (rec.status === 'paused' || rec.status === 'error') && (
+                      <button className="btn-secondary fp-secondary" onClick={() => resumeDownload(rec.id)}>
+                        <RotateCw size={16} /> {rec.status === 'error' ? 'Try again' : 'Resume'}
+                      </button>
+                    )}
+
+                    {rec && rec.status !== 'completed' && (
+                      <button
+                        className="btn-secondary fp-cancel"
+                        onClick={() => removeDownload(rec.id)}
+                        aria-label="Cancel download"
+                      >
+                        <X size={18} />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {player && (
         <VideoPlayer
@@ -828,7 +838,8 @@ export default function FreeFilms() {
         />
       )}
 
-      {toast && <div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>}
+      {toast &&
+        layer(<div className="toast" style={{ bottom: 'calc(var(--safe-bottom) + 24px)' }}>{toast}</div>)}
     </div>
   );
-                                }
+                    }
