@@ -3,20 +3,18 @@ import Onboarding from './Onboarding.jsx';
 import WhatsNew from './WhatsNew.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import FeedbackSheet from './FeedbackSheet.jsx';
-import { APP_VERSION } from '../services/update.js';
 import {
   hasOnboarded,
   lastSeenVersion,
   markOnboarded,
   markVersionSeen,
+  latestRelease,
   onWelcomeEvent,
-  RELEASES,
-  releaseFor,
 } from '../services/welcome.js';
 
 /* Mounted once in the app shell. Shows, in this order:
    - the welcome screens, the first time the app is opened
-   - "What's new", once after the app was updated to a version that has notes
+   - "What's new", once for each new set of notes
    - the invite sheet, when asked for (Settings or the last welcome screen)
    - the feedback sheet, when asked for (Settings)
    Settings can also reopen any of them. */
@@ -32,11 +30,7 @@ export default function FirstRun() {
       if (!special) setView('welcome');
       return undefined;
     }
-    if (lastSeenVersion() !== APP_VERSION) {
-      if (!releaseFor(APP_VERSION)) {
-        markVersionSeen();
-        return undefined;
-      }
+    if (lastSeenVersion() !== latestRelease().version) {
       if (special) return undefined;
       const t = setTimeout(() => setView((v) => v || 'news'), 1200);
       return () => clearTimeout(t);
@@ -62,10 +56,9 @@ export default function FirstRun() {
     );
   }
   if (view === 'news') {
-    const release = releaseFor(APP_VERSION) || RELEASES[0];
-    return release ? <WhatsNew release={release} onClose={closeNews} /> : null;
+    return <WhatsNew release={latestRelease()} onClose={closeNews} />;
   }
   if (view === 'invite') return <InviteSheet onClose={() => setView(null)} />;
   if (view === 'feedback') return <FeedbackSheet onClose={() => setView(null)} />;
   return null;
-}
+        }
