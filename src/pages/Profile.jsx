@@ -14,7 +14,6 @@ import {
   ListPlus,
   Pencil,
   Settings,
-  UserPlus,
 } from 'lucide-react';
 import '../styles/account.css';
 import Header from '../components/Header.jsx';
@@ -31,7 +30,6 @@ import { EditProfileSheet, PhotoSheet } from '../components/AccountSheets.jsx';
 import useWatchlist from '../hooks/useWatchlist.js';
 import useDownloads from '../services/downloadManager.js';
 import { useMyLists, useWatched } from '../services/mylists.js';
-import { openWelcome } from '../services/welcome.js';
 import { imageUrl } from '../services/tmdb.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import '../styles/profile.css';
@@ -320,26 +318,6 @@ export default function Profile() {
         </section>
       )}
 
-      <div className="section-label">Account</div>
-      <div className="card">
-        <button className="row" onClick={() => setSheet('name')}>
-          <Pencil size={22} />
-          <span className="row-label">Edit profile</span>
-          <span className="count pf-value">{handle ? `@${handle}` : name}</span>
-          <ChevronRight size={18} className="muted" />
-        </button>
-        <button className="row" onClick={() => setSheet('photo')}>
-          <Camera size={22} />
-          <span className="row-label">Profile photo</span>
-          <ChevronRight size={18} className="muted" />
-        </button>
-        <button className="row" onClick={() => openWelcome('invite')}>
-          <UserPlus size={22} />
-          <span className="row-label">Invite friends</span>
-          <ChevronRight size={18} className="muted" />
-        </button>
-      </div>
-
       {viewer &&
         layer(
           <AvatarViewer
@@ -378,4 +356,4 @@ export default function Profile() {
       {toast && layer(<div className="toast">{toast}</div>)}
     </div>
   );
-  }
+      }
