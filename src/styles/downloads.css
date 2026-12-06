@@ -26,40 +26,6 @@
   letter-spacing: -0.3px;
 }
 
-/* the two big tabs */
-.dl-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin: 0 16px;
-}
-
-.dl-tabs button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 82px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--card-border);
-  background: var(--card);
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 700;
-  transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.12s;
-}
-
-.dl-tabs button:active {
-  transform: scale(0.97);
-}
-
-.dl-tabs button.on {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary-bright);
-}
-
 .dl-storage {
   margin: 12px 20px 4px;
   font-size: 12.5px;
@@ -76,8 +42,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 16px;
-  margin-bottom: 12px;
+  padding: 0 20px;
+  margin-bottom: 6px;
 }
 
 .dl-section-head h2 {
@@ -143,19 +109,20 @@
 .dl-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 0 16px;
+  padding: 0 20px;
 }
 
 .dl-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px;
-  border-radius: 20px;
-  border: 1px solid var(--card-border);
-  background: var(--card);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--card-border);
   animation: dl-in 0.35s ease both;
+}
+
+.dl-row:last-child {
+  border-bottom: 0;
 }
 
 @keyframes dl-in {
@@ -307,4 +274,20 @@
 
 .dl-menu-switch {
   margin-left: auto;
-    }
+}
+
+/* "Videos on this phone": a plain row, not a boxed card */
+.page .dl-phone {
+  width: calc(100% - 40px);
+  margin: 0 20px 6px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--card-border);
+  border-radius: 0;
+  background: none;
+}
+
+.page .dl-phone:active {
+  transform: none;
+  background: var(--primary-soft);
+  }
