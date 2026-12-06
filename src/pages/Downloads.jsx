@@ -215,6 +215,7 @@ export default function Downloads() {
 
   const play = async (rec) => {
     setItemMenu(null);
+    if (player?.src) URL.revokeObjectURL(player.src);
     setPlayer({ rec, src: null, loading: true });
     try {
       const url = await getPlayableUrl(rec.id);
@@ -254,6 +255,11 @@ export default function Downloads() {
       saveAbort.current = null;
     }
   };
+
+  // previous / next among the finished films
+  const at = player ? finished.findIndex((d) => d.id === player.rec.id) : -1;
+  const prevRec = at > 0 ? finished[at - 1] : null;
+  const nextRec = at >= 0 && at < finished.length - 1 ? finished[at + 1] : null;
 
   const closePlayer = () => {
     if (player?.src) URL.revokeObjectURL(player.src);
@@ -530,7 +536,7 @@ export default function Downloads() {
         </div>
       )}
 
-     {menuItem && (
+      {menuItem && (
         <div className="sheet-backdrop" onClick={() => setItemMenu(null)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <h3>{menuItem.title}</h3>
@@ -678,9 +684,11 @@ export default function Downloads() {
           startAt={progress[player.rec.id] || 0}
           fallbackHref={archivePage(player.rec.id)}
           onClose={closePlayer}
+          onPrev={prevRec ? () => play(prevRec) : null}
+          onNext={nextRec ? () => play(nextRec) : null}
           onProgress={(s) => saveProgress(player.rec.id, s)}
         />
       )}
     </div>
   );
-              }
+        }
