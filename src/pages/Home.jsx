@@ -11,7 +11,7 @@ import useHistory, { recordView } from '../hooks/useHistory.js';
 import useReminders from '../services/reminders.js';
 import useOnline from '../hooks/useOnline.js';
 import { whenOnline } from '../services/connection.js';
-import { tmdb, imageUrl, useMovies } from '../services/tmdb.js';
+import { getHome, getTrending, imageUrl, useMovies } from '../services/cinverse.js';
 import '../styles/home.css';
 import '../styles/homefeed.css';
 import '../styles/free.css';
@@ -20,8 +20,6 @@ import '../styles/homebar.css';
 
 const GAP = 12;
 
-/* A row of cards you swipe through. Phones show one card with the next one
-   peeking in; wide screens show two. */
 function Hero({ movies, genreMap, onOpen }) {
   const trackRef = useRef(null);
   const holdTimer = useRef(null);
@@ -40,7 +38,6 @@ function Hero({ movies, genreMap, onOpen }) {
 
   const goTo = (i) => trackRef.current?.scrollTo({ left: i * step(), behavior: 'smooth' });
 
-  // moves on by itself, but never while a finger is on it
   useEffect(() => {
     if (movies.length < 2) return undefined;
     const timer = setInterval(() => {
@@ -76,15 +73,15 @@ function Hero({ movies, genreMap, onOpen }) {
         onTouchCancel={release}
       >
         {movies.map((m, i) => {
-          const genres = (m.genre_ids || [])
+          const genres = (m.genres || [])
             .slice(0, 2)
-            .map((id) => genreMap[id])
+            .map((g) => g.name || genreMap[g.id])
             .filter(Boolean)
             .join(' · ');
           return (
             <div key={m.id} className="hero-card" onClick={() => onOpen(m)}>
               <img
-                src={imageUrl(m.backdrop_path, 'w780')}
+                src={imageUrl(m.backdrop_path || m.poster)}
                 alt=""
                 loading={i < 2 ? 'eager' : 'lazy'}
                 draggable="false"
@@ -150,7 +147,6 @@ const savedTab = () => {
   }
 };
 
-/* A swipe sideways must not fight with rows, chips and sheets that scroll sideways themselves */
 const swipeBlocked = (el, root) => {
   for (let n = el; n && n !== root; n = n.parentElement) {
     if (n.matches?.('input, textarea, select, .sheet-backdrop, .hero')) return true;
@@ -168,35 +164,55 @@ export default function Home() {
   const reminders = useReminders();
   const online = useOnline();
   const [genreId, setGenreId] = useState(null);
-  const [tab, setTabState] = useState(savedTab); // all | movie | tv | free | soon
+  const [tab, setTabState] = useState(savedTab);
   const [dir, setDir] = useState('right');
   const tabsRef = useRef(null);
   const swipe = useRef(null);
-  const [stuck, setStuck] = useState(false); // the page has scrolled: the bar gets a stronger shadow
+  const [stuck, setStuck] = useState(false);
 
-  const trending = useMovies(() => tmdb.trending());
-  const popular = useMovies(() => tmdb.popular());
-  const topRated = useMovies(() => tmdb.topRated());
-  const upcoming = useMovies(() => tmdb.upcoming());
-  const tvPopular = useMovies(() => tmdb.tvPopular());
-  const tvTopRated = useMovies(() => tmdb.tvTopRated());
-  const genres = useMovies(() => tmdb.genres());
-  const byGenre = useMovies(
-    () => (genreId ? tmdb.byGenre(genreId) : Promise.resolve(null)),
-    [genreId]
-  );
+  const homeFeed = useMovies(() => getHome());
+  const trending = useMovies(() => getTrending(1, 18));
+  const trendingPage2 = useMovies(() => getTrending(2, 18));
 
-  const genreList = genres.data?.genres || [];
+  const allItems = useMemo(() => {
+    const homeList = homeFeed.data?.results || [];
+    const trendList = trending.data?.results || [];
+    const seen = new Set();
+    return [...homeList, ...trendList].filter((m) => {
+      if (!m?.id || seen.has(m.id)) return false;
+      seen.add(m.id);
+      return true;
+    });
+  }, [homeFeed.data, trending.data]);
+
+  const genreList = useMemo(() => {
+    const map = new Map();
+    allItems.forEach((m) => {
+      (m.genres || []).forEach((g) => {
+        if (g.name && !map.has(g.name)) map.set(g.name, { id: g.name, name: g.name });
+      });
+    });
+    return Array.from(map.values());
+  }, [allItems]);
+
   const genreMap = useMemo(
     () => Object.fromEntries(genreList.map((g) => [g.id, g.name])),
     [genreList]
   );
-  const heroSource = tab === 'tv' ? tvPopular : trending;
-  const heroMovies = (heroSource.data?.results || []).filter((m) => m.backdrop_path).slice(0, 5);
+
+  const movieItems = useMemo(() => allItems.filter((m) => m.media_type !== 'tv'), [allItems]);
+  const tvItems = useMemo(() => allItems.filter((m) => m.media_type === 'tv'), [allItems]);
+  const byGenreItems = useMemo(() => {
+    if (!genreId) return [];
+    return allItems.filter((m) => (m.genres || []).some((g) => g.name === genreId));
+  }, [allItems, genreId]);
+
+  const heroPool = tab === 'tv' && tvItems.length > 0 ? tvItems : trending.data?.results || allItems;
+  const heroMovies = heroPool.filter((m) => m.poster || m.backdrop_path).slice(0, 5);
   const showMovies = tab !== 'tv';
   const showSeries = tab !== 'movie';
   const showSearch = tab !== 'free' && tab !== 'soon';
-  const failed = trending.error && popular.error && topRated.error;
+  const failed = homeFeed.error && trending.error;
 
   const open = (item) =>
     whenOnline(() => navigate(`/${item.media_type === 'tv' ? 'tv' : 'movie'}/${item.id}`));
@@ -206,7 +222,7 @@ export default function Home() {
   };
   const setTab = (next) => {
     if (next === tab) {
-      toTop(); // tapping the tab you are on goes back to the top
+      toTop();
       return;
     }
     setDir(TABS.findIndex((t) => t.id === next) < TABS.findIndex((t) => t.id === tab) ? 'left' : 'right');
@@ -215,13 +231,10 @@ export default function Home() {
     try {
       window.sessionStorage.setItem(TAB_KEY, next);
     } catch {
-      /* storage unavailable */
     }
     document.querySelector('.app-content')?.scrollTo(0, 0);
   };
 
-  // The top bar never moves or changes size. Once the page scrolls it only gets a stronger
-  // shadow, and the floating tabs show the films sliding underneath them.
   useEffect(() => {
     const scroller = document.querySelector('.app-content');
     if (!scroller) return undefined;
@@ -243,7 +256,6 @@ export default function Home() {
 
   const toTop = () => document.querySelector('.app-content')?.scrollTo({ top: 0, behavior: 'smooth' });
 
-  // keep the chosen tab in view in the tab strip
   useEffect(() => {
     const strip = tabsRef.current;
     const el = strip?.querySelector('[aria-selected="true"]');
@@ -271,13 +283,9 @@ export default function Home() {
   };
 
   const retry = () => {
+    homeFeed.reload();
     trending.reload();
-    popular.reload();
-    topRated.reload();
-    upcoming.reload();
-    tvPopular.reload();
-    tvTopRated.reload();
-    genres.reload();
+    trendingPage2.reload();
   };
 
   return (
@@ -361,28 +369,24 @@ export default function Home() {
                 </button>
               )}
 
-              {heroSource.loading ? (
+              {trending.loading && homeFeed.loading ? (
                 <div className="skeleton hero-sk" />
               ) : heroMovies.length > 0 ? (
                 <Hero key={tab} movies={heroMovies} genreMap={genreMap} onOpen={openHero} />
               ) : null}
 
-              {showMovies && (
+              {showMovies && genreList.length > 0 && (
                 <div className="chips" role="list">
-                  {genres.loading
-                    ? Array.from({ length: 6 }).map((_, i) => (
-                        <div key={i} className="skeleton chip-sk" />
-                      ))
-                    : genreList.map((g) => (
-                        <button
-                          key={g.id}
-                          role="listitem"
-                          className={`chip ${genreId === g.id ? 'on' : ''}`}
-                          onClick={() => setGenreId(genreId === g.id ? null : g.id)}
-                        >
-                          {g.name}
-                        </button>
-                      ))}
+                  {genreList.map((g) => (
+                    <button
+                      key={g.id}
+                      role="listitem"
+                      className={`chip ${genreId === g.id ? 'on' : ''}`}
+                      onClick={() => setGenreId(genreId === g.id ? null : g.id)}
+                    >
+                      {g.name}
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -404,9 +408,9 @@ export default function Home() {
 
               {showMovies && genreId && (
                 <MovieRow
-                  title={`${genreMap[genreId] || ''} Movies`}
-                  movies={byGenre.data?.results}
-                  loading={byGenre.loading}
+                  title={`${genreId} Movies`}
+                  movies={byGenreItems}
+                  loading={false}
                   onOpen={open}
                 />
               )}
@@ -419,51 +423,51 @@ export default function Home() {
                   onOpen={open}
                 />
               )}
-              {tab === 'all' && (
+              {tab === 'all' && tvItems.length > 0 && (
                 <MovieRow
                   title="Popular Series"
-                  movies={tvPopular.data?.results}
-                  loading={tvPopular.loading}
+                  movies={tvItems}
+                  loading={homeFeed.loading}
                   onOpen={open}
                 />
               )}
               {showMovies && (
                 <MovieRow
                   title="Popular"
-                  movies={popular.data?.results}
-                  loading={popular.loading}
+                  movies={homeFeed.data?.results || movieItems}
+                  loading={homeFeed.loading}
                   onOpen={open}
                 />
               )}
               {tab === 'tv' && (
                 <MovieRow
                   title="Popular Series"
-                  movies={tvPopular.data?.results}
-                  loading={tvPopular.loading}
+                  movies={tvItems.length ? tvItems : trending.data?.results}
+                  loading={homeFeed.loading}
                   onOpen={open}
                 />
               )}
               {showMovies && (
                 <MovieRow
                   title="Top Rated"
-                  movies={topRated.data?.results}
-                  loading={topRated.loading}
+                  movies={trendingPage2.data?.results}
+                  loading={trendingPage2.loading}
                   onOpen={open}
                 />
               )}
-              {showSeries && (
+              {showSeries && tvItems.length > 0 && (
                 <MovieRow
                   title="Top Rated Series"
-                  movies={tvTopRated.data?.results}
-                  loading={tvTopRated.loading}
+                  movies={tvItems}
+                  loading={homeFeed.loading}
                   onOpen={open}
                 />
               )}
               {showMovies && (
                 <MovieRow
                   title="Coming Soon"
-                  movies={upcoming.data?.results}
-                  loading={upcoming.loading}
+                  movies={movieItems}
+                  loading={homeFeed.loading}
                   onOpen={open}
                   onSeeAll={() => navigate('/soon')}
                 />
@@ -474,4 +478,4 @@ export default function Home() {
       </div>
     </div>
   );
-   }
+}
