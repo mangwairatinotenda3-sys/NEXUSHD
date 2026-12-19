@@ -14,7 +14,7 @@ import {
   useReminders,
   OFFSETS,
 } from '../services/reminders.js';
-import { tmdb, imageUrl } from '../services/tmdb.js';
+import { getTrending, imageUrl } from '../services/cinverse.js';
 import { whenOnline } from '../services/connection.js';
 import '../styles/library.css';
 import '../styles/mylists.css';
@@ -26,14 +26,8 @@ const TABS = [
   { id: 'reminders', label: 'My reminders' },
 ];
 
-const WINDOW_DAYS = 150;
 const MAX_PAGES = 5;
 
-const isoDay = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-/* Titles that are not out yet, soonest first. Pages are fetched most popular
-   first, so the first page already holds the titles most people look for. */
 function useUpcoming(kind) {
   const [state, setState] = useState({
     items: [],
@@ -47,20 +41,19 @@ function useUpcoming(kind) {
   const kindRef = useRef(kind);
   kindRef.current = kind;
 
-  const fetchPage = useCallback((page) => {
-    const from = new Date();
-    const to = new Date(Date.now() + WINDOW_DAYS * 86400000);
-    const key = kind === 'tv' ? 'first_air_date' : 'primary_release_date';
-    return tmdb.discover(
-      kind,
-      {
-        [`${key}.gte`]: isoDay(from),
-        [`${key}.lte`]: isoDay(to),
-        sort_by: 'popularity.desc',
-      },
-      page
-    );
-  }, [kind]);
+  const fetchPage = useCallback(
+    async (page) => {
+      const data = await getTrending(page, 18);
+      const filtered = (data.results || []).filter((m) =>
+        kind === 'tv' ? m.media_type === 'tv' : m.media_type !== 'tv'
+      );
+      return {
+        ...data,
+        results: filtered.length ? filtered : data.results || [],
+      };
+    },
+    [kind]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -118,7 +111,7 @@ function groupLabel(days, date) {
 
 function groupItems(items) {
   const usable = items
-    .filter((m) => parseDay(m.release_date) && (m.poster_path || m.overview))
+    .filter((m) => parseDay(m.release_date) && (m.poster || m.poster_path || m.overview))
     .map((m) => ({ ...m, days: daysUntil(m.release_date) }))
     .filter((m) => m.days >= 0)
     .sort((a, b) => a.days - b.days || (b.popularity || 0) - (a.popularity || 0));
@@ -134,7 +127,7 @@ function groupItems(items) {
 
 function Poster({ path }) {
   const [loaded, setLoaded] = useState(false);
-  const src = imageUrl(path, 'w185');
+  const src = imageUrl(path);
   if (!src) {
     return (
       <div className="poster-fallback">
@@ -255,7 +248,7 @@ export default function ComingSoon() {
             return (
               <article className="soon-card" key={r.key}>
                 <button className="soon-thumb" onClick={() => open(r)} aria-label={`Open ${r.title}`}>
-                  <Poster path={r.poster_path} />
+                  <Poster path={r.poster || r.poster_path} />
                 </button>
                 <div className="soon-info">
                   <button className="soon-open" onClick={() => open(r)}>
@@ -310,7 +303,7 @@ export default function ComingSoon() {
               {g.items.map((m) => (
                 <article className="soon-card" key={m.id}>
                   <button className="soon-thumb" onClick={() => open(m)} aria-label={`Open ${m.title}`}>
-                    <Poster path={m.poster_path} />
+                    <Poster path={m.poster || m.poster_path} />
                   </button>
                   <div className="soon-info">
                     <button className="soon-open" onClick={() => open(m)}>
@@ -354,4 +347,4 @@ export default function ComingSoon() {
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
-                        }
+}
