@@ -4,7 +4,7 @@ import Header from '../components/Header.jsx';
 import { FEEDBACK_EMAIL } from '../services/feedback.js';
 import '../styles/legal.css';
 
-const UPDATED = '2 December 2026';
+const UPDATED = '19 December 2026';
 function Privacy() {
   return (
     <>
@@ -49,11 +49,11 @@ function Privacy() {
 
       <h2>2. Other services</h2>
       <p>
-        To work, the app uses a few outside services: one for movie and series information, one
-        for trailers, one for the free public domain films, one for notifications and one for the
-        app's text font. They can see your internet address when the app asks them for something,
-        and each follows its own privacy policy. Signing in with Google is handled by Google, and
-        you can stop NexusHD using your Google details at any time by deleting your account.
+        To work, the app uses outside services, including a third-party streaming API provider for
+        movie and series information and streams, plus services for notifications and the app's
+        text font. They can see your internet address when the app asks them for something, and
+        each follows its own privacy policy. Signing in with Google is handled by Google, and you
+        can stop NexusHD using your Google details at any time by deleting your account.
       </p>
 
       <h2>3. Notifications</h2>
@@ -103,18 +103,25 @@ function Terms() {
   return (
     <>
       <p className="legal-short">
-        <b>In short:</b> NexusHD helps you find what to watch and plays free, public domain films.
-        Use it lawfully, and check that a film is free to watch where you live.
+        <b>In short:</b> NEXUSHD does not own any movies or shows. All movies are streamed from a
+        third-party API provider, and you must respect copyright laws in your country.
       </p>
 
-      <h2>1. What NexusHD is</h2>
+      <h2>1. Ownership &amp; Third-Party Streaming</h2>
       <p>
-        NexusHD is a discovery app for movies and series. Titles, pictures, ratings and trailers
-        come from other services. NexusHD does not host videos itself and does not offer paid or
-        pirated films.
+        NEXUSHD does not own, host, upload, store, or control any of the movies, series, posters,
+        subtitles, or media streams shown in the app. All movies and related metadata are retrieved
+        and streamed directly from an independent third-party API provider.
       </p>
 
-      <h2>2. Using the app</h2>
+      <h2>2. Copyright &amp; User Responsibility</h2>
+      <p>
+        Copyright and media streaming laws differ from country to country. Users must respect
+        copyright in their country and are solely responsible for ensuring that accessing, streaming,
+        or downloading any content through NEXUSHD is lawful under the laws of their jurisdiction.
+      </p>
+
+      <h2>3. Using the app</h2>
       <ul>
         <li>You must be at least 13 years old.</li>
         <li>Use the app lawfully and do not try to disrupt it, attack it or misuse other people's accounts.</li>
@@ -122,22 +129,11 @@ function Terms() {
         <li>Pick a username that is not offensive and does not pretend to be someone else.</li>
       </ul>
 
-      <h2>3. Free Films and copyright</h2>
+      <h2>4. Third-Party Content &amp; Rights</h2>
       <p>
-        Free Films come from public archives and are tagged by their uploaders as public domain or
-        openly licensed. Copyright rules are different in every country, so a film that is free in
-        one country may not be free in another. It is your responsibility to make sure a film is free
-        to watch where you live.
-      </p>
-      <p>
-        Downloads are for your own offline viewing. Do not copy, sell or share the films in a way the
-        film's licence does not allow.
-      </p>
-
-      <h2>4. Other people's content</h2>
-      <p>
-        Trailers, posters, descriptions and names belong to their owners. Watching a trailer does not
-        give you any right to the full film.
+        All titles, posters, descriptions, subtitles, and video streams belong to their respective
+        copyright owners or third-party providers. NEXUSHD grants you no ownership or distribution
+        rights over any streamed or cached media.
       </p>
 
       <h2>5. Your account</h2>
@@ -148,17 +144,18 @@ function Terms() {
 
       <h2>6. No promises, and limits</h2>
       <p>
-        NexusHD is provided "as is". It may change, have bugs or stop working, and the services it
-        depends on may be unavailable. To the extent the law allows, NexusHD and its maker are not
-        responsible for losses that come from using the app. Rights you have by law that cannot be
-        removed still apply.
+        NexusHD is provided "as is". It may change, have bugs or stop working, and third-party API
+        providers may become unavailable at any time. To the extent the law allows, NexusHD and its
+        maker are not responsible for third-party content or losses that come from using the app.
+        Rights you have by law that cannot be removed still apply.
       </p>
 
       <h2>7. Rights holders</h2>
       <p>
-        If you own the rights to a film and believe it should not be listed in the app, please{' '}
-        email <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a> with a link to the film, and we will
-        remove it from the app promptly.
+        Because NEXUSHD does not host media files, copyright takedown requests regarding hosted
+        streams must be directed to the third-party API provider or original host. If you believe a
+        listing should be addressed by us, please email{' '}
+        <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>.
       </p>
 
       <h2>8. Changes</h2>
@@ -185,7 +182,6 @@ export default function Legal() {
   const navigate = useNavigate();
   const page = DOCS[doc];
 
-  // a reading page: no bottom tab bar
   useEffect(() => {
     document.body.classList.add('hide-nav');
     return () => document.body.classList.remove('hide-nav');
@@ -220,4 +216,4 @@ export default function Legal() {
       </article>
     </div>
   );
-                                 }
+}
