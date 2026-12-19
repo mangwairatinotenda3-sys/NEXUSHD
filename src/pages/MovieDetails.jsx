@@ -38,8 +38,13 @@ import useReminders, {
   formatDay,
   isUnreleased,
 } from '../services/reminders.js';
-import { FREE_FILMS, archivePage, loadFilm, searchFreeFilms } from '../services/archive.js';
-import { tmdb, imageUrl, useMovies } from '../services/tmdb.js';
+import {
+  getDetail,
+  getTrending,
+  imageUrl,
+  resolvePlayableMedia,
+  useMovies,
+} from '../services/cinverse.js';
 import { shareTitle } from '../services/links.js';
 import { whenOnline } from '../services/connection.js';
 import useOnline from '../hooks/useOnline.js';
@@ -74,50 +79,10 @@ const STATUS = {
   Canceled: { label: 'Canceled', live: false },
 };
 
-/* Sheets, players and toasts are drawn on the app shell itself, so the bottom
-   menu and the pinned buttons can never cover them. */
 const layer = (node) => {
   const shell = typeof document !== 'undefined' ? document.querySelector('.app-shell') : null;
   return shell ? createPortal(node, shell) : node;
 };
-
-const normalize = (s) =>
-  String(s || '')
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-
-const stripYear = (s) => s.replace(/\s\d{4}$/, '');
-
-/* Looks for a free, public-domain copy of this exact movie (same title and
-   release year). Returns a film with a playable address, or null. */
-async function findFreeFilm(title, year) {
-  try {
-    const wanted = normalize(title);
-    if (!wanted) return null;
-
-    const curated = FREE_FILMS.find(
-      (f) => normalize(f.title) === wanted && (!year || f.year === year)
-    );
-    let entry = curated || null;
-
-    if (!entry && year) {
-      const { films } = await searchFreeFilms({ term: title, rows: 24 });
-      entry =
-        films.find((f) => {
-          const t = normalize(f.title);
-          return (t === wanted || stripYear(t) === wanted) && f.year === year;
-        }) || null;
-    }
-    if (!entry) return null;
-
-    const film = await loadFilm(entry);
-    return film.src ? film : null;
-  } catch {
-    return null;
-  }
-}
 
 export default function MovieDetails({ kind = 'movie' }) {
   const { id } = useParams();
@@ -131,24 +96,16 @@ export default function MovieDetails({ kind = 'movie' }) {
   const { items: downloads } = useDownloads();
   const [progress, setProgress] = useLocalStorage('nexushd:free-progress', {});
   const [trailerOpen, setTrailerOpen] = useState(false);
-  const [freePlayer, setFreePlayer] = useState(null);
+  const [streamPlayer, setStreamPlayer] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
   const isTv = kind === 'tv';
 
-  const details = useMovies(() => (isTv ? tmdb.tvDetails(id) : tmdb.details(id)), [id, kind]);
-  const similar = useMovies(() => (isTv ? tmdb.tvSimilar(id) : tmdb.similar(id)), [id, kind]);
-
-  const dTitle = details.data?.title;
-  const dYear = details.data?.release_date ? Number(details.data.release_date.slice(0, 4)) : 0;
-  const free = useMovies(
-    () => (!isTv && dTitle ? findFreeFilm(dTitle, dYear) : Promise.resolve(null)),
-    [dTitle, dYear, isTv]
-  );
+  const details = useMovies(() => getDetail(id), [id, kind]);
+  const similar = useMovies(() => getTrending(1, 18), [id, kind]);
 
   const detailsData = details.data;
-  // a release date can move: keep an existing reminder in step with it
   useEffect(() => {
     if (detailsData) followReleaseDate({ ...detailsData, media_type: kind });
   }, [detailsData, kind]);
@@ -167,31 +124,46 @@ export default function MovieDetails({ kind = 'movie' }) {
     document.querySelector('.app-content')?.scrollTo(0, 0);
     setExpanded(false);
     setTrailerOpen(false);
-    setFreePlayer(null);
+    setStreamPlayer(null);
     setListOpen(false);
     setRemindOpen(false);
   }, [id, kind]);
 
-  const playFree = async () => {
-    const film = free.data;
-    if (!film) return;
-    const rec = downloads.find((d) => d.id === film.id);
+  const playMovie = async (se = 0, ep = 0) => {
+    if (!details.data) return;
+    const m = details.data;
+    const rec = downloads.find((d) => String(d.id) === String(m.id));
     if (rec && rec.status === 'completed') {
-      setFreePlayer({ film, src: null, loading: true, offline: true });
+      setStreamPlayer({ film: m, src: null, loading: true, offline: true, subtitles: rec.subs || [] });
       try {
-        const url = await getPlayableUrl(film.id);
-        setFreePlayer({ film, src: url, loading: false, offline: true });
+        const url = await getPlayableUrl(m.id);
+        setStreamPlayer({ film: m, src: url, loading: false, offline: true, subtitles: rec.subs || [] });
       } catch {
-        setFreePlayer({ film, src: null, loading: false, offline: true });
+        setStreamPlayer({ film: m, src: null, loading: false, offline: true, subtitles: [] });
       }
-    } else {
-      whenOnline(() => setFreePlayer({ film, src: film.src, loading: false, offline: false }));
+      return;
     }
+
+    whenOnline(async () => {
+      setStreamPlayer({ film: m, src: null, loading: true, offline: false, subtitles: [] });
+      try {
+        const { src, subs } = await resolvePlayableMedia(m.id, se, ep, 720);
+        if (!src) {
+          setStreamPlayer(null);
+          showToast('Stream is unavailable right now');
+          return;
+        }
+        setStreamPlayer({ film: m, src, loading: false, offline: false, subtitles: subs });
+      } catch {
+        setStreamPlayer(null);
+        showToast('Could not load stream');
+      }
+    });
   };
 
-  const closeFree = () => {
-    if (freePlayer?.offline && freePlayer.src) URL.revokeObjectURL(freePlayer.src);
-    setFreePlayer(null);
+  const closePlayer = () => {
+    if (streamPlayer?.offline && streamPlayer.src) URL.revokeObjectURL(streamPlayer.src);
+    setStreamPlayer(null);
   };
 
   if (details.loading) {
@@ -248,17 +220,16 @@ export default function MovieDetails({ kind = 'movie' }) {
 
   const m = { ...details.data, media_type: kind };
   const trailer = pickTrailer(m.videos?.results);
-  const cast = (m.credits?.cast || []).slice(0, 14);
+  const cast = (m.credits?.cast || m.staffList || []).slice(0, 14);
   const year = m.release_date ? m.release_date.slice(0, 4) : '';
-  const runtime = formatRuntime(m.runtime);
+  const runtime = formatRuntime(m.runtime || m.duration);
   const seasons = m.number_of_seasons || 0;
   const saved = has(m.id, kind);
   const unreleased = isUnreleased(m.release_date);
   const seen = watched.has(m.id, kind);
   const reminder = reminders.get(m.id, kind);
   const longText = (m.overview || '').length > 180;
-  const heroImg = imageUrl(m.backdrop_path, 'w780') || imageUrl(m.poster_path, 'w500');
-  const freeFilm = free.data;
+  const heroImg = imageUrl(m.backdrop_path || m.poster);
   const status = isTv ? STATUS[m.status] : null;
   const network = isTv ? m.networks?.[0]?.name : '';
   const creators = isTv ? (m.created_by || []).map((c) => c.name).slice(0, 2).join(', ') : '';
@@ -293,17 +264,15 @@ export default function MovieDetails({ kind = 'movie' }) {
         <button className="icon-btn d-share" onClick={onShare} aria-label="Share">
           <Share2 size={22} />
         </button>
-        {trailer && (
-          <button className="d-play" onClick={openTrailer} aria-label="Play trailer">
-            <Play size={28} fill="currentColor" />
-          </button>
-        )}
+        <button className="d-play" onClick={() => playMovie(isTv ? 1 : 0, isTv ? 1 : 0)} aria-label="Play">
+          <Play size={28} fill="currentColor" />
+        </button>
       </div>
 
       <div className="d-main">
         <div className="d-head">
           <div className="d-poster">
-            {m.poster_path && <img src={imageUrl(m.poster_path, 'w342')} alt={m.title} />}
+            {(m.poster || m.poster_path) && <img src={imageUrl(m.poster || m.poster_path)} alt={m.title} />}
           </div>
           <div className="d-title-block">
             <h1>{m.title}</h1>
@@ -390,17 +359,17 @@ export default function MovieDetails({ kind = 'movie' }) {
           <section className="d-section">
             <h2>Cast</h2>
             <div className="cast-rail">
-              {cast.map((c) => (
-                <div className="cast" key={c.credit_id || c.id}>
+              {cast.map((c, idx) => (
+                <div className="cast" key={c.credit_id || c.id || c.staffId || idx}>
                   <div className="cast-photo">
-                    {c.profile_path ? (
-                      <img src={imageUrl(c.profile_path, 'w185')} alt={c.name} loading="lazy" />
+                    {c.profile_path || c.avatarUrl ? (
+                      <img src={imageUrl(c.profile_path || c.avatarUrl)} alt={c.name} loading="lazy" />
                     ) : (
                       <User size={26} />
                     )}
                   </div>
                   <div className="cast-name">{c.name}</div>
-                  {c.character && <div className="cast-role">{c.character}</div>}
+                  {(c.character || c.role) && <div className="cast-role">{c.character || c.role}</div>}
                 </div>
               ))}
             </div>
@@ -419,17 +388,10 @@ export default function MovieDetails({ kind = 'movie' }) {
 
       {layer(
         <div className="d-bar">
-          {freeFilm ? (
-            <button className="btn-primary d-bar-main" onClick={playFree}>
-              <Play size={20} fill="currentColor" /> Watch free film
-            </button>
-          ) : (
-            <button className="btn-primary d-bar-main" disabled={!trailer} onClick={openTrailer}>
-              <Play size={20} fill="currentColor" />
-              {trailer ? 'Watch Trailer' : 'No trailer'}
-            </button>
-          )}
-          {freeFilm && trailer && (
+          <button className="btn-primary d-bar-main" onClick={() => playMovie(isTv ? 1 : 0, isTv ? 1 : 0)}>
+            <Play size={20} fill="currentColor" /> Watch Now
+          </button>
+          {trailer && (
             <button className="d-bar-btn" onClick={openTrailer} aria-label="Watch trailer">
               <Tv size={22} />
             </button>
@@ -477,16 +439,16 @@ export default function MovieDetails({ kind = 'movie' }) {
           />
         )}
 
-      {freePlayer &&
+      {streamPlayer &&
         layer(
           <VideoPlayer
-            title={freePlayer.film.title}
-            src={freePlayer.src}
-            loading={freePlayer.loading}
-            startAt={progress[freePlayer.film.id] || 0}
-            fallbackHref={archivePage(freePlayer.film.id)}
-            onClose={closeFree}
-            onProgress={(s) => setProgress((prev) => ({ ...prev, [freePlayer.film.id]: s }))}
+            title={streamPlayer.film.title}
+            src={streamPlayer.src}
+            loading={streamPlayer.loading}
+            subtitles={streamPlayer.subtitles || []}
+            startAt={progress[streamPlayer.film.id] || 0}
+            onClose={closePlayer}
+            onProgress={(s) => setProgress((prev) => ({ ...prev, [streamPlayer.film.id]: s }))}
           />
         )}
 
@@ -499,4 +461,4 @@ export default function MovieDetails({ kind = 'movie' }) {
       {toast && layer(<div className="toast">{toast}</div>)}
     </div>
   );
-  }
+}
